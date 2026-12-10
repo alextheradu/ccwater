@@ -103,11 +103,17 @@ pub fn amount(x: f64) -> String {
     }
 }
 
+/// USD with two decimals and thousands separators.
+pub fn money(x: f64) -> String {
+    let cents = (x * 100.0).round() as u64;
+    format!("{}.{:02}", thousands(cents / 100), cents % 100)
+}
+
 pub fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -194,6 +200,13 @@ offsite = { low = 0.0, mid = 0.0, high = 0.0 }
         let t = total(&rows);
         assert_eq!((t.totals.events, t.unpriced), (2, 1));
         assert!((t.estimate.litres.mid - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn money_rounds_to_cents_and_groups_thousands() {
+        assert_eq!(money(1119.616), "1,119.62");
+        assert_eq!(money(0.004), "0.00");
+        assert_eq!(money(2.5), "2.50");
     }
 
     #[test]

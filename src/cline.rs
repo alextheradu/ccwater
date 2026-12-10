@@ -12,7 +12,6 @@ pub const PROVIDER: &str = "cline";
 
 const EXTENSION_STORAGE: &str = "User/globalStorage/saoudrizwan.claude-dev";
 const EDITORS: [&str; 5] = ["Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"];
-/// Cline provider ids that run the model on the user's machine.
 
 /// Data roots: `~/.cline` plus the extension's storage for every editor, in the macOS, Linux
 /// and Windows locations whatever the platform (missing ones are skipped when parsing).

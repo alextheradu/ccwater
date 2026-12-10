@@ -30,7 +30,7 @@ use clap::{Parser, Subcommand};
 use comfy_table::{Cell, CellAlignment, ContentArrangement, Table, presets::UTF8_FULL_CONDENSED};
 use common::Env;
 use pricing::Prices;
-use report::{Group, Row, amount, thousands};
+use report::{Group, Row, amount, money, thousands};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -233,7 +233,7 @@ fn table(rows: &[Row], total: &Row, group: Group) -> Table {
         label, detail, "Requests", "Tokens", "Cost (USD)", "Energy kWh", "Water L low", "Water L mid", "Water L high",
     ]);
     let line = |label: &str, detail: &str, r: &Row| {
-        let money = if r.totals.events > 0 && r.unpriced == r.totals.events { "-".into() } else { format!("{:.2}", r.cost) };
+        let money = if r.totals.events > 0 && r.unpriced == r.totals.events { "-".into() } else { money(r.cost) };
         let water: Range = r.estimate.litres;
         let mut cells = vec![Cell::new(label), Cell::new(detail)];
         cells.extend(

@@ -257,7 +257,7 @@ pub(crate) fn each_row(db: &Db, sql: &str, mut f: impl FnMut(&rusqlite::Row)) ->
 /// Column names of a table, None when the table does not exist.
 fn columns(db: &Db, table: &str) -> Option<HashSet<String>> {
     let statement = db.prepare(&format!("SELECT * FROM {table} LIMIT 0")).ok()?;
-    Some(statement.column_names().into_iter().map(str::to_string).collect())
+    Some(statement.column_names().map(str::to_string).collect())
 }
 
 fn has(columns: &HashSet<String>, names: &[&str]) -> bool {
