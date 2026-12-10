@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-01-06T00:00:00Z","message":{"id":"msg_p","model":"claude-opus-5-5","usage":{"input_tokens":3,"output_tokens":4,"cache_read_input_tokens":5000,"cache_creation_input_tokens":6}},"requestId":"req_p","sessionId":"sess-b","isSidechain":false}

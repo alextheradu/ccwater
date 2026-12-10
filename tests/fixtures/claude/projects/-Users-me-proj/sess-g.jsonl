@@ -1,0 +1,3 @@
+{"type":"assistant","timestamp":"2026-01-07T00:00:00Z","message":{"id":"msg_g","model":"gateway-model","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}},"sessionId":"sess-g"}
+{"type":"assistant","timestamp":"2026-01-07T00:00:00Z","message":{"id":"msg_g","model":"gateway-model","usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}},"sessionId":"sess-g"}
+{"type":"assistant","timestamp":"2026-01-07T09:00:00Z","message":{"id":"msg_g","model":"gateway-model","usage":{"input_tokens":2,"output_tokens":2,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}},"sessionId":"sess-g"}
