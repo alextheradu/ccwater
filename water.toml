@@ -1,1 +1,272 @@
-# placeholder until sourced coefficients land
+# ccwater coefficients. Every number used to turn tokens into litres lives here.
+#
+#   water_L = energy_kWh x (onsite_WUE / PUE + offsite_L_per_kWh)
+#
+# energy_kWh is facility energy (PUE included), because that is what published per-query and
+# per-token figures measure. On-site WUE is defined per kWh of IT energy, hence the division by
+# PUE. Same as Ren et al. "Making AI Less Thirsty" (arXiv:2304.03271): e_IT x (WUE + PUE x offsite),
+# and Jegham et al. "How Hungry is AI?" (arXiv:2505.09598): (E/PUE) x WUE_site + E x WUE_source.
+#
+# Every coefficient has a low, mid and high value. The printed low / mid / high combine the low,
+# mid and high values of every coefficient (with PUE crossed, since a higher PUE means less
+# on-site water per facility kWh). The spread is wide on purpose: the published evidence is.
+#
+# Sources, cited below by short name:
+#   [Google25]  Elsworth et al. (Google), "Measuring the environmental impact of delivering AI at
+#               Google Scale", arXiv:2508.15734, Aug 2025. https://arxiv.org/html/2508.15734
+#   [Epoch25]   J. You, Epoch AI, "How much energy does ChatGPT use?", Feb 2025.
+#               https://epoch.ai/gradient-updates/how-much-energy-does-chatgpt-use
+#   [Jegham25]  Jegham et al., "How Hungry is AI?", arXiv:2505.09598 (v6 Nov 2025), Table 4.
+#               https://arxiv.org/html/2505.09598
+#   [MLE26]     Chung et al. (ML.ENERGY), "Where Do the Joules Go?", arXiv:2601.22076, Jan 2026.
+#               https://arxiv.org/html/2601.22076
+#   [Vartz26]   Vartziotis et al., "From Tokens to Watt-hours", arXiv:2607.26571, Jul 2026.
+#               https://arxiv.org/html/2607.26571
+#   [EcoLogits] GenAI Impact, EcoLogits methodology, LLM inference.
+#               https://ecologits.ai/latest/methodology/llm_inference/
+#   [Ruf26]     Ruf & Detyniecki, "The Cost of Context", arXiv:2610.19819, Oct 2026.
+#               https://arxiv.org/html/2610.19819
+#   [AnthPrice] Anthropic pricing. https://platform.claude.com/docs/en/about-claude/pricing
+#   [OAIPrice]  OpenAI API pricing. https://developers.openai.com/api/docs/pricing
+#   [GooPrice]  Gemini API pricing. https://aistudio.google.com/docs/pricing
+#   [GooEff]    Google, "Efficiency". https://datacenters.google/efficiency/
+#   [MSFT]      Microsoft, "Measuring energy and water efficiency for Microsoft datacenters".
+#               https://datacenters.microsoft.com/sustainability/efficiency/
+#   [AWS]       Amazon, "AWS Cloud" sustainability. https://sustainability.aboutamazon.com/products-services/aws-cloud
+#   [Meta25]    Meta, "2025 Environmental Data Index". https://sustainability.atmeta.com/asset/2025-environmental-data-index
+#   [Uptime26]  Uptime Institute, "The growing PUE advantage of larger data centers", Aug 2026.
+#               https://intelligence.uptimeinstitute.com/resource/growing-pue-advantage-larger-data-centers
+#   [LBNL24]    Shehabi et al., "2024 United States Data Center Energy Usage Report", LBNL-2001637.
+#               https://eta-publications.lbl.gov/sites/default/files/2024-12/us_data_center_energy_usage_report_lbnl-2001637.pdf
+#   [WRI20]     Reig et al., WRI, "Guidance for Calculating Water Use Embedded in Purchased
+#               Electricity", Jan 2020 (consumption factors, Appendices 1 and 2).
+#               https://www.wri.org/research/guidance-calculating-water-use-embedded-purchased-electricity
+#   [Ren23]     Li, Yang, Islam, Ren, "Making AI Less Thirsty", arXiv:2304.03271v5, Table 1
+#               (Microsoft per-location WUE and PUE as reported by Microsoft, about 2023).
+#   [Alibaba]   Alibaba Group ESG. https://www.alibabagroup.com/esg-carbon-neutrality-low-carbon-cloud
+#   [KWM26]     King & Wood Mallesons, "Data Centre Regulatory Guide 2026, Chapter 2: China".
+#   [AnthAWS]   Anthropic, "Anthropic and Amazon expand collaboration", Apr 2026.
+#               https://www.anthropic.com/news/anthropic-amazon-compute
+#   [TC25]      TechCrunch, "Microsoft is no longer OpenAI's exclusive cloud provider", Jan 2025.
+#   [GHhost]    GitHub Docs, "Hosting of models for GitHub Copilot".
+#               https://docs.github.com/en/copilot/reference/ai-models/model-hosting
+#
+# Basis caveat: Google reports WUE as consumption; AWS and Meta report withdrawal; Microsoft does
+# not say. Off-site factors are consumption and include hydropower reservoir evaporation.
+
+# Ren23: "a 500ml bottle of water for roughly 10 - 50 medium-length responses".
+bottle_litres = 0.5
+default_tier = "medium"
+default_operator = "unknown"
+
+# ---------------------------------------------------------------------------------------------
+# Energy: facility-level Wh per million tokens. No provider publishes energy per token or model
+# sizes, so tiers are brackets around third-party estimates and open-model measurements.
+#
+# Output rates:
+#   small  15 / 150 / 600:     low = GPU-only 7-45 Wh/M for 8B models [Vartz26, EcoLogits] x 1.72
+#                              full-stack factor [Google25]; mid ~ Jegham LLaMA-3.1-8B 172 Wh/M
+#                              [Jegham25]; high = Jegham GPT-4.1 nano 575 Wh/M [Jegham25].
+#   medium 70 / 600 / 3,000:   low = 42 Wh/M measured for a 32B model on B200 [MLE26] x 1.72;
+#                              mid = 0.3 Wh per 500-token GPT-4o query [Epoch25], consistent with
+#                              Google's 0.24 Wh per median prompt [Google25]; high = Jegham
+#                              Claude-3.7 Sonnet 2,989 and GPT-4.1 3,161 Wh/M [Jegham25].
+#   large  180 / 1,500 / 5,000: low = analytical 104 Wh/M for 120B [Vartz26] x 1.72; mid is a
+#                              judgement between 600 [Epoch25] and 3,161 [Jegham25]; high = Jegham
+#                              o3 5,153 Wh/M [Jegham25].
+# Reasoning tokens are counted as output tokens ([MLE26]: most of the extra cost of reasoning
+# comes from ~10x more tokens).
+#
+# Input (uncached) = output rate x 0.001 / 0.2 / 1.2:
+#   low 1/850 measured on vLLM [Ruf26]; mid = providers' 1:5 input:output price ratio, a proxy
+#   [AnthPrice, OAIPrice]; high = analytical 1.2x [Vartz26]. The weakest coefficient here.
+# Cache read = input rate x 0.025 / 0.1 / 0.1:
+#   price multipliers only [AnthPrice: 0.025x-0.1x; OAIPrice: 0.05x-0.1x; GooPrice: 0.1x]. No
+#   energy measurement of cache reads exists. Cache reads are most of an agent's tokens.
+# Cache write = input rate x 1: a cache write is a normal prefill plus storage; the 1.25x / 2x
+#   price multipliers [AnthPrice] reflect storage. Judgement, not a published figure.
+# ---------------------------------------------------------------------------------------------
+
+[tiers.small]
+output      = { low = 15.0,     mid = 150.0,  high = 600.0 }
+input       = { low = 0.015,    mid = 30.0,   high = 720.0 }
+cache_read  = { low = 0.000375, mid = 3.0,    high = 72.0 }
+cache_write = { low = 0.015,    mid = 30.0,   high = 720.0 }
+
+[tiers.medium]
+output      = { low = 70.0,     mid = 600.0,  high = 3000.0 }
+input       = { low = 0.07,     mid = 120.0,  high = 3600.0 }
+cache_read  = { low = 0.00175,  mid = 12.0,   high = 360.0 }
+cache_write = { low = 0.07,     mid = 120.0,  high = 3600.0 }
+
+[tiers.large]
+output      = { low = 180.0,    mid = 1500.0, high = 5000.0 }
+input       = { low = 0.18,     mid = 300.0,  high = 6000.0 }
+cache_read  = { low = 0.0045,   mid = 30.0,   high = 600.0 }
+cache_write = { low = 0.18,     mid = 300.0,  high = 6000.0 }
+
+# ---------------------------------------------------------------------------------------------
+# Models: case-insensitive substrings of the model id. For the tier and for the operator
+# separately, the first rule that matches and sets one wins. Tier assignment is a judgement:
+# no provider publishes parameter counts.
+# ---------------------------------------------------------------------------------------------
+
+[[models]]
+match = ["haiku", "-mini", "nano", "flash-lite", "-lite", "gemma", "8b", "7b", "3b", "1b"]
+tier = "small"
+
+[[models]]
+match = ["sonnet", "flash", "gpt-4o", "gpt-4.1", "32b", "70b", "glm", "minimax"]
+tier = "medium"
+
+[[models]]
+match = ["opus", "fable", "mythos", "gpt-5", "gpt-6", "o1", "o3", "o4", "codex", "-pro", "grok", "deepseek", "kimi", "qwen", "405b"]
+tier = "large"
+
+[[models]]
+match = ["claude", "opus", "sonnet", "haiku", "fable", "mythos"]
+operator = "anthropic"
+
+[[models]]
+match = ["gpt", "codex", "o1", "o3", "o4"]
+operator = "openai"
+
+[[models]]
+match = ["gemini", "gemma"]
+operator = "google"
+
+[[models]]
+match = ["grok"]
+operator = "xai"
+
+[[models]]
+match = ["deepseek", "kimi", "moonshot", "qwen", "glm", "zhipu"]
+operator = "china"
+
+# ---------------------------------------------------------------------------------------------
+# Operators: where a model family's inference runs, used when the log names no region.
+# Nobody publishes which share of inference runs in which region, so each operator gets its
+# cloud's fleet average.
+# ---------------------------------------------------------------------------------------------
+
+# [AnthAWS]: "We continue to choose AWS as our primary training and cloud provider";
+# Claude also runs on Google Cloud [GHhost].
+[operators.anthropic]
+region = "aws-fleet"
+
+# [TC25]: "The OpenAI API is exclusive to Azure, runs on Azure" (Jan 2025); OpenAI models in
+# Copilot run on Azure [GHhost]. Later multi-cloud capacity has no published split.
+[operators.openai]
+region = "azure-fleet"
+
+# [Google25] measures Gemini on Google's own fleet; Gemini in Copilot runs on GCP [GHhost].
+[operators.google]
+region = "google-fleet"
+
+# Grok runs on xAI's own infrastructure [GHhost]. xAI publishes no WUE, so the global preset.
+[operators.xai]
+region = "global"
+
+# DeepSeek in Chinese datacenters is Jegham25's assumption; Kimi on Alibaba Cloud and Qwen on
+# Alibaba Cloud are unverified reports. No source found for Zhipu.
+[operators.china]
+region = "cn"
+
+[operators.unknown]
+region = "global"
+
+# ---------------------------------------------------------------------------------------------
+# Regions: pick one with --region. pue is unitless, wue is L per kWh of IT energy (on-site),
+# offsite is L consumed per kWh of electricity generated.
+#
+# Off-site rows reused below:
+#   global 3.14 / 4.81 / 6.02: WRI US average 0.83 gal/kWh; WRI 47-country generation-weighted
+#     average "1.27 gal/kWh"; WRI China 1.59 gal/kWh [WRI20].
+# Default PUE row reused below:
+#   1.08 / 1.15 / 1.52: Meta 2024 1.08 [Meta25]; between AWS 1.14 [AWS] and Microsoft 1.17
+#   [MSFT]; industry average "1.52" [Uptime26].
+# ---------------------------------------------------------------------------------------------
+
+[regions.global]
+label = "Global average"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.12, mid = 0.30, high = 1.15 } # AWS global 2025 [AWS]; Microsoft global FY24 [MSFT]; Google fleet [Google25]
+offsite = { low = 3.14, mid = 4.81, high = 6.02 } # global row [WRI20]
+
+[regions.aws-fleet]
+label = "AWS fleet average"
+pue     = { low = 1.11, mid = 1.14, high = 1.25 } # AWS Europe, global, Asia Pacific 2025 [AWS]
+wue     = { low = 0.05, mid = 0.12, high = 1.10 } # AWS Europe, global, Asia Pacific 2025, withdrawal [AWS]
+offsite = { low = 3.14, mid = 4.81, high = 6.02 } # global row [WRI20]
+
+[regions.azure-fleet]
+label = "Microsoft Azure fleet average"
+pue     = { low = 1.16, mid = 1.17, high = 1.28 } # global FY24, global FY25, Asia Pacific FY25 [MSFT]
+wue     = { low = 0.03, mid = 0.27, high = 0.34 } # EMEA FY25, global FY25, Americas FY25 [MSFT]
+offsite = { low = 3.14, mid = 4.81, high = 6.02 } # global row [WRI20]
+
+[regions.google-fleet]
+label = "Google fleet average"
+pue     = { low = 1.09, mid = 1.09, high = 1.09 } # "average annual PUE ... 1.09" in 2025 [GooEff]
+wue     = { low = 0.99, mid = 1.15, high = 1.15 } # EcoLogits' Google value [EcoLogits]; "WUE Category 2 value was 1.15 L/kWh" [Google25]
+offsite = { low = 3.14, mid = 4.81, high = 6.02 } # global row [WRI20]
+
+[regions.us]
+label = "United States"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.08, mid = 0.36, high = 1.15 } # AWS North America 2025 [AWS]; US average "just over 0.36" [LBNL24]; Google fleet [Google25]
+offsite = { low = 3.14, mid = 4.35, high = 4.52 } # WRI US [WRI20]; US overall 4.35 and data-centre weighted 4.52 [LBNL24]
+
+[regions.us-virginia]
+label = "US, Northern Virginia"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.06, mid = 0.14, high = 1.15 } # AWS N. Virginia 2025 [AWS]; Microsoft Virginia [Ren23]; Google fleet, not site-specific [Google25]
+offsite = { low = 2.38, mid = 2.38, high = 4.52 } # eGRID SRVC 0.63 gal/kWh [WRI20]; US data-centre weighted [LBNL24]
+
+[regions.us-oregon]
+label = "US, Oregon (hydro-heavy grid)"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.12, mid = 0.16, high = 1.15 } # AWS Oregon 2025 and 2024 [AWS]; Google fleet, not site-specific [Google25]
+offsite = { low = 4.35, mid = 9.50, high = 9.50 } # US overall [LBNL24]; eGRID NWPP 2.51 gal/kWh, mostly hydro reservoir evaporation [WRI20]
+
+[regions.us-iowa]
+label = "US, Iowa"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.14, mid = 0.14, high = 1.15 } # Microsoft Iowa [Ren23]; Google fleet, not site-specific [Google25]
+offsite = { low = 3.10, mid = 3.10, high = 4.52 } # eGRID MROW 0.82 gal/kWh [WRI20]; US data-centre weighted [LBNL24]
+
+[regions.us-arizona]
+label = "US, Arizona"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.34, mid = 1.63, high = 9.0 }  # Microsoft Americas FY25 [MSFT]; Microsoft Arizona [Ren23]; "9 L/kWh ... during the summer in Arizona" [Ren23]
+offsite = { low = 4.35, mid = 4.96, high = 4.96 } # US overall [LBNL24]; eGRID AZNM 1.31 gal/kWh [WRI20]
+
+[regions.us-texas]
+label = "US, Texas"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.25, mid = 0.25, high = 1.15 } # Microsoft Texas [Ren23]; Google fleet, not site-specific [Google25]
+offsite = { low = 1.29, mid = 1.29, high = 4.52 } # eGRID ERCT 0.34 gal/kWh [WRI20]; US data-centre weighted [LBNL24]
+
+[regions.eu-ireland]
+label = "Europe, Ireland"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.02, mid = 0.03, high = 0.05 } # AWS Ireland 2025 [AWS]; AWS Ireland 2024 and Microsoft EMEA [AWS, MSFT]; AWS Europe 2025 [AWS]
+offsite = { low = 1.48, mid = 1.48, high = 1.48 } # Ireland 0.39 gal/kWh [WRI20]
+
+[regions.eu-netherlands]
+label = "Europe, Netherlands"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.03, mid = 0.06, high = 1.15 } # Microsoft EMEA FY25 [MSFT]; Microsoft Netherlands [Ren23]; Google fleet, not site-specific [Google25]
+offsite = { low = 3.44, mid = 3.44, high = 3.44 } # Netherlands 0.91 gal/kWh [WRI20]
+
+[regions.eu-nordics]
+label = "Europe, Nordics"
+pue     = { low = 1.08, mid = 1.15, high = 1.52 } # default PUE row
+wue     = { low = 0.01, mid = 0.09, high = 1.15 } # Microsoft Denmark/Finland, projected [Ren23]; Microsoft Sweden [Ren23]; Google fleet, not site-specific [Google25]
+offsite = { low = 3.18, mid = 4.54, high = 6.66 } # Denmark 0.84, Finland 1.20, Norway 1.76 gal/kWh [WRI20]
+
+[regions.cn]
+label = "China"
+pue     = { low = 1.19, mid = 1.27, high = 1.30 } # Alibaba Cloud self-built 1.187 [Alibaba]; top-30 Chinese DCs, via [Jegham25]; procurement cap 1.3 [KWM26]
+wue     = { low = 0.00, mid = 1.20, high = 2.50 } # AWS Ningxia uses no cooling water [AWS]; top-30 Chinese DCs, via [Jegham25]; regulatory cap 2.5 L/kWh [KWM26]
+offsite = { low = 6.02, mid = 6.02, high = 6.02 } # China 1.59 gal/kWh [WRI20]

@@ -1,0 +1,6 @@
+not json
+{"type":"session.start","id":"start-1","timestamp":"2026-03-01T10:00:00.000Z","data":{"sessionId":"shutdowns"}}
+{"type":"session.shutdown","id":"down-1","timestamp":"2026-03-01T11:00:00.000Z","data":{"modelMetrics":{"claude-opus-4.6-1m":{"usage":{"inputTokens":100,"outputTokens":50,"cacheReadTokens":10,"cacheWriteTokens":20,"reasoningTokens":5},"requests":{"count":1,"cost":3}},"idle-model":{"usage":{"inputTokens":0},"requests":{"count":0}}}}}
+{"type":"session.usage_checkpoint","id":"check-1","timestamp":"2026-03-02T10:30:00.000Z","data":{"totalNanoAiu":5000000000}}
+{"type":"session.shutdown","id":"down-2","timestamp":"2026-03-02T11:00:00.000Z","data":{"modelMetrics":{"claude-opus-4.6-1m":{"usage":{"inputTokens":200,"outputTokens":80,"cacheReadTokens":20,"cacheWriteTokens":30,"reasoningTokens":10},"requests":{"count":3}},"gpt-5.4":{"usage":{"inputTokens":40,"outputTokens":10},"requests":{"count":2}}}}}
+{"type":"session.shutdown","id":"down-undated","data":{"modelMetrics":{"gpt-5.4":{"usage":{"inputTokens":999,"outputTokens":999},"requests":{"count":9}}}}}

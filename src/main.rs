@@ -171,7 +171,7 @@ fn main() -> ExitCode {
     println!();
     println!(
         "\u{2248} {} water bottles ({} mL each); range {} to {} L.",
-        amount(bottles.mid),
+        if bottles.mid >= 10.0 { thousands(bottles.mid.round() as u64) } else { amount(bottles.mid) },
         (cfg.bottle_litres * 1000.0).round(),
         amount(total.estimate.litres.low),
         amount(total.estimate.litres.high),

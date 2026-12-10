@@ -1,0 +1,4 @@
+{"type":"session","version":4,"id":"sid-seeded","cwd":"/tmp/proj","isSeeded":true,"createdAt":1785015039278}
+{"type":"request/header","seq":1,"time":1785015040000,"data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-pro"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":999999,"outputTokens":1}},"seq":3,"time":1785015045000}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":1}},"seq":4}

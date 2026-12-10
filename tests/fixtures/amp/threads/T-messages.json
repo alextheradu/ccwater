@@ -1,0 +1,11 @@
+{"id":"T-messages","messages":[
+{"role":"user","usage":{"model":"gpt-5","inputTokens":5,"timestamp":"2026-01-19T11:00:00.000Z"}},
+{"role":"assistant","messageId":10,"usage":{"model":"claude-haiku-4-5-20251001","inputTokens":10,"outputTokens":178,"cacheCreationInputTokens":986,"cacheReadInputTokens":11372,"totalInputTokens":12368,"timestamp":"2026-01-19T11:42:10.652Z","credits":0.75}},
+{"role":"assistant","messageId":"m11","timestamp":"2026-01-19T11:43:00.000Z","model":"gpt-5","usage":{"inputTokens":5,"outputTokens":42,"timestamp":"not a time"}},
+{"role":"assistant","usage":{"model":"gpt-5","totalTokens":345,"timestamp":"2026-02-01T23:59:59Z"}},
+{"role":"assistant","usage":{"model":"gpt-5","inputTokens":0,"outputTokens":0,"timestamp":"2026-02-02T00:00:00Z"}},
+{"role":"assistant","usage":{"inputTokens":3,"timestamp":"2026-02-02T00:00:01Z"}},
+{"role":"assistant","usage":{"model":"gpt-5","inputTokens":4}},
+{"role":"assistant","model":"gpt-5","usage":"nope"},
+"garbage"
+]}

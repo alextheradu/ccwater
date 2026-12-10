@@ -1,0 +1,6 @@
+{
+  "model": "custom:Claude-Sonnet-4.5-[Anthropic]-0",
+  "providerLock": "anthropic",
+  "providerLockTimestamp": "2026-05-01T01:02:03.000Z",
+  "tokenUsage": {"inputTokens": 100, "outputTokens": 50, "cacheCreationTokens": 20, "cacheReadTokens": 10, "thinkingTokens": 5}
+}

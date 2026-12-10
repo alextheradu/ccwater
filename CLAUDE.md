@@ -6,16 +6,26 @@ github.com/ryoppippi/ccusage) — keep the credit in the README.
 
 ## Architecture
 
-One module per provider (`src/claude.rs`, later `codex.rs`, `opencode.rs`, ...), each returning
-`usage::Parsed { events: Vec<UsageEvent>, skipped }`. Dedupe, pricing, water math and table
-output are shared.
+One module per provider (`src/claude.rs`, `src/codex.rs`, ... `src/copilot/`), each exposing
+`PROVIDER`, `roots(&Env) -> Vec<PathBuf>` (pure) and `parse(&[PathBuf]) -> Parsed`, registered
+in `PROVIDERS` in `src/main.rs`. Shared: `common.rs` (env with `~` expansion, file walk,
+zstd-aware line reader, read-only SQLite `open_ro`, `is_local_provider`), `usage.rs`
+(`UsageEvent`, first-wins `dedupe`), `water.rs` (water.toml + math), `pricing.rs` (LiteLLM,
+bundled snapshot in `assets/litellm-prices.json`, fuzzy names), `report.rs` (grouping), CLI and
+rendering in `main.rs`. ccusage's adapters are the reference for every format
+(`rust/adapters/<name>/` in github.com/ryoppippi/ccusage).
 
 ```rust
 struct UsageEvent { provider, model: String, timestamp: DateTime<Utc>,
   input: u64 /* UNCACHED only */, output: u64 /* includes reasoning */,
   cache_read: u64, cache_write: u64, reasoning: u64,
-  dedupe_key: Option<String> /* provider-scoped; consumed by usage::dedupe */ }
+  dedupe_key: Option<String> /* provider-scoped; consumed by usage::dedupe */,
+  local: bool /* ran on the user's machine: zero datacenter water */,
+  region: Option<String> /* real region named by the log, matched to water.toml presets */ }
 ```
+
+Dedupe rules that are not first-wins (larger copy wins, merges, replay removal) stay inside
+the provider's `parse` and leave `dedupe_key` as None.
 
 ## Rules
 
@@ -29,6 +39,10 @@ struct UsageEvent { provider, model: String, timestamp: DateTime<Utc>,
   comfy-table, ureq, dirs. Ask before adding others.
 - Say in the output that the result is an estimate.
 - Stop after each phase, show real output from the user's machine, wait for their OK.
+- Construct events with `UsageEvent { .., ..UsageEvent::new(provider, model, ts) }` so new
+  fields do not break every provider.
+- Tokens a log reports only as an unsplit total have no bucket and are dropped (marked
+  `shortcut:` where it happens).
 
 ## Log formats
 
@@ -38,8 +52,12 @@ struct UsageEvent { provider, model: String, timestamp: DateTime<Utc>,
 `input_tokens` (already uncached), `output_tokens`, `cache_read_input_tokens`,
 `cache_creation_input_tokens`, `output_tokens_details.thinking_tokens` (the object can be
 null). `usage.iterations[]` repeats the top-level totals: use top-level only. Dedupe by
-`message.id` + `requestId`. `model == "<synthetic>"` lines are client-side error placeholders
-with zero tokens: ignore them. `usage.inference_geo` is usually `"global"`.
+`message.id` + `requestId`; among copies keep the main-thread one, then the largest. A
+sidechain file can replay a parent message under a new requestId: same session + message id
+with any `isSidechain: true` copy keeps the parent copy only. `usage.iterations[]` entries with
+`type: "advisor_message"` are extra usage under their own model. Older versions wrap subagent
+responses in `type: "progress"` lines under `data.message`. `model == "<synthetic>"` lines are
+client-side error placeholders: ignore them. `usage.inference_geo` is usually `"global"`.
 
 **Codex** — `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `archived_sessions/`
 (`CODEX_HOME` overrides). Lines with `type == "event_msg"` and
@@ -51,32 +69,34 @@ Reasoning is inside `output_tokens`. Model comes from the latest `turn_context` 
 the previous one. Sessions with `session_meta.payload.forked_from_id` replay the parent's
 history — don't count it twice.
 
-**OpenCode** — SQLite at `~/.local/share/opencode/opencode.db`. Table
-`message(id, session_id, time_created, time_updated, data)`; `data` is JSON. Rows with
-`data.role == "assistant"`. `data.tokens`: `input`, `output`, `reasoning`, `cache.read`,
-`cache.write`. `data.modelID`, `data.providerID`, `data.time.created` (ms epoch).
-`providerID == "ollama"` ran locally: report it separately with zero datacenter water.
+Rollouts are mostly `.jsonl.zst`. See `src/codex.rs` for compaction and fork-replay rules.
 
-**Gemini CLI** — `~/.gemini/tmp/*/chats/*.json(l)`. **Antigravity** —
-`~/.gemini/antigravity/conversations/` (SQLite + protobuf blobs). Both formats are
-unverified: read ccusage's adapters for them before writing anything.
+**OpenCode** — `OPENCODE_DATA_DIR`, else `${XDG_DATA_HOME:-~/.local/share}/opencode`:
+`opencode.db` / `opencode-*.db` (v1 `message` table and v2 `session_message`), plus legacy
+`storage/message/**/*.json`. A `tokens` object is the criterion (no role check). `tokens.reasoning`
+is OUTSIDE `tokens.output`: add it. `tokens` can be null. v2 forks copy parent rows: skip rows at
+or below the fork boundary. `claude-agent` rows linked to a Claude Code session are skipped
+(Claude's own transcript counts them). Local providers via `common::is_local_provider`.
+
+**Gemini CLI** — every `*.json`/`*.jsonl` under `${GEMINI_DATA_DIR:-~/.gemini/tmp}`.
+**Antigravity** — `.db` files under six `~/.gemini/antigravity*/conversations` style roots
+(`ANTIGRAVITY_DATA_DIR`); usage is protobuf inside SQLite columns. The standalone `.pb` files
+look encrypted and are not read by ccusage or ccwater.
+
+Formats of the other 13 sources are documented at the top of each module.
 
 ## Water math
 
-`water_L = energy_kWh × (onsite_WUE + offsite_L_per_kWh)`.
-Energy from tokens: Wh per million output / input / cache-read tokens, per model tier. Cache
-reads get their own much lower rate — they are most of an agent's tokens. Every number in
-`water.toml` carries a comment citing its source (Google's Gemini per-prompt disclosure, Ren
-et al. "Making AI Less Thirsty", EcoLogits).
-
-Region: logs do not reveal the datacenter. Default each provider to its cloud's published
-fleet-average WUE, keep low/mid/high bounds for both on-site WUE and off-site grid water, and
-add a `--region` flag that picks a preset from `water.toml`. Use `inference_geo` only when it
-names a real region.
+`water_L = energy_kWh × (onsite_WUE / PUE + offsite_L_per_kWh)`. Energy is facility-level (PUE
+included), as published per-query figures are; WUE is per IT kWh, hence `/ PUE` (Ren et al.,
+Jegham et al.). Low / mid / high combine each coefficient's bounds, PUE crossed. Energy from
+tokens: Wh per million output / input / cache-read / cache-write tokens per tier; model → tier
+and model → operator rules, operator → fleet region preset. `--region` overrides; a real
+`region` on the event comes next. Every number in `water.toml` cites its source in a comment.
 
 ## Phases
 
-1. UsageEvent + Claude Code parser. Print token totals per model. **(done, awaiting OK)**
+1. UsageEvent + Claude Code parser. Print token totals per model.
 2. Codex parser. Compare totals with `npx ccusage@latest` and `npx @ccusage/codex@latest` and
    explain any gap.
 3. `water.toml` + water math + table: per provider, per model, total, plus a fun line like
@@ -86,6 +106,9 @@ names a real region.
 5. OpenCode, then Gemini, then Antigravity.
 6. daily / monthly / `--json` / `--since` flags.
 7. cargo-dist with the npm installer so `npx ccwater` works. Do not publish.
+
+All phases implemented (Dec 2026); the user asked to do them in one go instead of stopping
+after each. CI in `.github/workflows/release.yml` has no npm publish job on purpose.
 
 ## Commands
 

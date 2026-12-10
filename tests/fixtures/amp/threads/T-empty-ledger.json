@@ -1,0 +1,3 @@
+{"id":"T-empty-ledger","usageLedger":{},"messages":[
+{"role":"assistant","usage":{"model":"gemini-3-pro","inputTokens":11,"outputTokens":22,"timestamp":"2026-03-01T00:00:00.000Z"}}
+]}

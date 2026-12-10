@@ -1,0 +1,5 @@
+[
+{"role":"assistant","metadata":{"model":"sample","usage":{"inputTokens":1}}},
+{"role":"assistant","timestamp":"invalid","metadata":{"model":"sample","usage":{"inputTokens":1}}},
+{"role":"assistant","metadata":{"timestamp":"2026-02-01T00:00:00Z","model":"sample","usage":{"inputTokens":3,"total":10}}}
+]

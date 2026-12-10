@@ -15,5 +15,7 @@ targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-da
 install-path = "CARGO_HOME"
 # Where to host releases
 hosting = "github"
+# Publish the npm installer package on release (needs NPM_TOKEN secret)
+publish-jobs = ["npm"]
 # Whether to install an updater program
 install-updater = false

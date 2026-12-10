@@ -17,18 +17,31 @@ pub struct Env {
 impl Env {
     pub fn real() -> Self {
         // vars_os: `std::env::vars` panics on non-Unicode values.
-        let vars = std::env::vars_os()
-            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-            .collect();
-        Env { home: dirs::home_dir(), vars }
+        let vars = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+        Env::new(dirs::home_dir(), vars)
     }
 
     #[cfg(test)]
     pub fn fake(home: &str, vars: &[(&str, &str)]) -> Self {
-        Env {
-            home: Some(PathBuf::from(home)),
-            vars: vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
-        }
+        Env::new(Some(PathBuf::from(home)), vars.iter().map(|(k, v)| (k.to_string(), v.to_string())))
+    }
+
+    fn new(home: Option<PathBuf>, vars: impl Iterator<Item = (String, String)>) -> Self {
+        // Shells leave `~` unexpanded inside quotes and after `=`; ccusage expands it, so do we.
+        let expand = |piece: &str| -> String {
+            let piece = piece.trim();
+            match (&home, piece.strip_prefix('~')) {
+                (Some(h), Some(rest)) if rest.is_empty() || rest.starts_with('/') => {
+                    format!("{}{rest}", h.display())
+                }
+                _ => piece.to_string(),
+            }
+        };
+        let vars = vars.map(|(k, v)| {
+            let v = if v.contains('~') { v.split(',').map(expand).collect::<Vec<_>>().join(",") } else { v };
+            (k, v)
+        });
+        Env { vars: vars.collect(), home }
     }
 
     /// Trimmed value, None when unset or blank.
@@ -140,6 +153,16 @@ pub fn open_ro(path: &Path) -> Option<Db> {
     Some(db)
 }
 
+/// Whether a provider id names a runtime that runs the model on the user's own machine.
+// shortcut: matched on the provider id alone, so a local runtime configured under another id
+// counts as datacenter use and a remote server registered as "ollama" counts as local; upgrade by
+// reading the provider's base URL from the tool's config.
+pub fn is_local_provider(provider: &str) -> bool {
+    const LOCAL: [&str; 10] =
+        ["ollama", "lmstudio", "lm-studio", "llama.cpp", "llamacpp", "llama-cpp", "mlx", "jan", "localai", "local"];
+    LOCAL.contains(&provider.trim().to_ascii_lowercase().as_str())
+}
+
 pub fn from_ms(ms: i64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp_millis(ms)
 }
@@ -200,6 +223,14 @@ mod tests {
         assert_eq!(env.list("A"), Some(vec![PathBuf::from("/a"), PathBuf::from("/b")]));
         assert_eq!(env.list("NOPE"), None);
         assert_eq!(Env::fake("/h", &[("A", " , ")]).list("A"), None);
+    }
+
+    #[test]
+    fn a_leading_tilde_in_any_list_entry_means_home() {
+        let env = Env::fake("/h", &[("A", "~/x, ~ ,/abs, a~b"), ("B", "~/y")]);
+        let want = ["/h/x", "/h", "/abs", "a~b"].map(PathBuf::from).to_vec();
+        assert_eq!(env.list("A"), Some(want));
+        assert_eq!(env.var("B"), Some("/h/y"));
     }
 
     #[test]
@@ -297,6 +328,12 @@ mod tests {
         std::fs::write(dir.join("junk.db"), "this is not sqlite at all, not even close........").unwrap();
         let junk = open_ro(&dir.join("junk.db"));
         assert!(junk.is_none_or(|db| db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err()));
+    }
+
+    #[test]
+    fn local_providers_are_matched_exactly_ignoring_case() {
+        assert!(is_local_provider("LMStudio") && is_local_provider(" llama.cpp ") && is_local_provider("ollama"));
+        assert!(!is_local_provider("ollama-cloud") && !is_local_provider("anthropic"));
     }
 
     #[test]

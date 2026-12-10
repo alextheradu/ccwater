@@ -1,0 +1,13 @@
+{"type":"user","sessionId":"s1","timestamp":"2026-04-01T09:00:00.000Z","message":"hello"}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:01.000Z","usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":200,"thoughtsTokenCount":50,"cachedContentTokenCount":400,"totalTokenCount":1200}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:02.000Z","usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":200,"thoughtsTokenCount":50,"cachedContentTokenCount":400,"totalTokenCount":1250}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:03.000Z","usageMetadata":{"promptTokenCount":1000,"thoughtsTokenCount":60,"totalTokenCount":1500}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:04.000Z","usageMetadata":{"promptTokenCount":100,"thoughtsTokenCount":20}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","usageMetadata":{"promptTokenCount":1}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:05.000Z","usageMetadata":{}}
+{"type":"assistant","usageMetadata":
+{"type":"assistant","timestamp":"2026-04-01T09:00:06.000Z","usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:07.000Z","usageMetadata":{"totalTokenCount":321}}
+{oops
+{"type":"system","sessionId":"s1","timestamp":"2026-04-01T09:00:08.000Z","usageMetadata":{"promptTokenCount":999,"candidatesTokenCount":999}}
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:09.000Z","usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":200,"thoughtsTokenCount":50,"totalTokenCount":1220}}

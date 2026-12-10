@@ -1,0 +1,15 @@
+
+{"type":"session","version":4,"id":"sid-parent","cwd":"/tmp/proj","createdAt":1785015039278}
+{"type":"request/header","seq":1,"time":1785015040000,"data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-pro"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"stream":[{"type":"chunk","chunk":{"type":"usage","usage":{"inputTokens":999}}}],"usage":{"inputTokens":1200,"outputTokens":300,"cacheReadTokens":8000,"totalTokens":9500}},"seq":3,"time":1785015045000}
+{"type":"session/end-seed","seq":2,"time":1785015045500,"data":{"inherited":false}}
+{"type":"assistant/attempt","data":{"turn":1,"stream":[{"type":"chunk","chunk":{"type":"usage","usage":{"inputTokens":5,"outputTokens":0}}},{"type":"chunk","chunk":{"type":"text","text":"x"}},{"type":"chunk","chunk":{"type":"usage","usage":{"inputTokens":50,"outputTokens":3}}}]},"seq":4,"time":1785015046000}
+{"type":"request/context","seq":5,"time":1785015047000,"data":{"provider":"ollama","model":"qwen-local","contextWindow":1000}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":400,"cacheReadTokens":100,"cacheWriteTokens":50,"totalTokens":700}},"seq":6,"time":1785015048000}
+{"type":"request/context","seq":7,"time":1785015049000,"data":{"provider":"nobody","contextWindow":1000}}
+{"type":"compaction/summary","data":{"turn":1,"provider":"deepseek-account","model":"deepseek-flash","usage":{"inputTokens":19000,"outputTokens":800,"totalTokens":19800}},"seq":8,"time":1785015050000}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":7,"outputTokens":1}},"seq":9}
+{"type":"assistant/message","seq":10,"data":{broken
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":0,"outputTokens":0}},"seq":11,"time":1785015051000}
+{"type":"assistant\/message","seq":12,"time":1785015052000,"data":{"usage":{"inputTokens":2,"outputTokens":2}}}
+{"type":"user/message","seq":13,"time":1785015053000,"data":{"usage":{"inputTokens":999999}}}

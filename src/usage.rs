@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct UsageEvent {
@@ -85,13 +85,6 @@ impl Totals {
     }
 }
 
-pub fn totals_by_model(events: &[UsageEvent]) -> BTreeMap<(&'static str, String), Totals> {
-    let mut map: BTreeMap<_, Totals> = BTreeMap::new();
-    for e in events {
-        map.entry((e.provider, e.model.clone())).or_default().add(e);
-    }
-    map
-}
 
 #[cfg(test)]
 mod tests {
@@ -125,15 +118,5 @@ mod tests {
     fn dedupe_keys_do_not_collide_across_providers() {
         let out = dedupe(vec![ev("a", "m", Some("k"), 1), ev("b", "m", Some("k"), 1)]);
         assert_eq!(out.len(), 2);
-    }
-
-    #[test]
-    fn totals_are_summed_per_provider_and_model() {
-        let t = totals_by_model(&[ev("a", "m1", None, 1), ev("a", "m1", None, 2), ev("a", "m2", None, 5)]);
-        assert_eq!(
-            t[&("a", "m1".to_string())],
-            Totals { events: 2, input: 3, output: 30, cache_read: 300, cache_write: 3000, reasoning: 6 }
-        );
-        assert_eq!(t[&("a", "m2".to_string())].events, 1);
     }
 }

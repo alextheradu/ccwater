@@ -1,0 +1,6 @@
+{"type":"session","version":4,"id":"sid-parent","cwd":"/tmp/proj","createdAt":1785015039278}
+{"type":"request/header","seq":1,"time":1785015040000,"data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-pro"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":1200,"outputTokens":350,"cacheReadTokens":8000}},"seq":3,"time":1785015045000}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":10,"outputTokens":1}},"seq":4,"time":1785015046000}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":9,"outputTokens":9}},"time":1785015099000}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":9,"outputTokens":9}},"time":1785015099000}

@@ -231,19 +231,9 @@ pub(crate) fn event(
         cache_read,
         cache_write,
         reasoning,
-        local: provider_id.is_some_and(is_local),
+        local: provider_id.is_some_and(common::is_local_provider),
         ..UsageEvent::new(provider, model, timestamp)
     }))
-}
-
-/// Whether a provider id names a runtime that runs the model on the user's own machine.
-fn is_local(provider_id: &str) -> bool {
-    // shortcut: matched on the provider id alone, so a local runtime configured under another
-    // id counts as datacenter use and a remote server registered as "ollama" counts as local;
-    // upgrade by reading the provider's base URL from the tool's config.
-    const LOCAL: [&str; 10] =
-        ["ollama", "lmstudio", "lm-studio", "llama.cpp", "llamacpp", "llama-cpp", "mlx", "jan", "localai", "local"];
-    LOCAL.contains(&provider_id.to_ascii_lowercase().as_str())
 }
 
 /// A trimmed, non-empty string field.
@@ -389,8 +379,6 @@ mod tests {
     fn local_runtime_providers_are_flagged_local() {
         let p = parse(&[fixture("opencode")]);
         assert!(find(&p, "msg_local").local);
-        assert!(is_local("LMStudio") && is_local("llama.cpp"));
-        assert!(!is_local("ollama-cloud") && !is_local("anthropic"));
     }
 
     #[test]

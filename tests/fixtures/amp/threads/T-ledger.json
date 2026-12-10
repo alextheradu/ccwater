@@ -1,0 +1,14 @@
+{"id":"T-ledger","usageLedger":{"events":[
+{"id":"e1","timestamp":"2026-01-30T23:30:00.000Z","model":"claude-sonnet-4-20250514","tokens":{"input":1200,"output":340},"toMessageId":1,"credits":1.25},
+{"id":"e2","timestamp":"2026-01-31T10:00:00+09:00","model":"gpt-5","tokens":{"total":1500},"toMessageId":2},
+{"id":"e3","timestamp":"2026-02-01T00:00:00.000Z","model":"gpt-5","tokens":{"total":345}},
+{"id":"e4","timestamp":"2026-02-01T00:00:01.000Z","tokens":{"input":7,"output":7}},
+{"id":"e5","model":"gpt-5","tokens":{"input":9,"output":9}},
+{"id":"e6","timestamp":"2026-02-01T00:00:02.000Z","model":"gpt-5","tokens":"nope"},
+{"id":"e7","timestamp":"2026-02-01T00:00:03.000Z","model":"gpt-5","tokens":{"input":0,"output":0}},
+"garbage"
+]},"messages":[
+{"role":"user","content":"hi"},
+{"role":"assistant","messageId":1,"usage":{"cacheCreationInputTokens":500,"cacheReadInputTokens":7000}},
+{"role":"assistant","messageId":2,"usage":{"model":"claude-haiku-4-5-20251001","inputTokens":99,"outputTokens":99,"cacheReadInputTokens":12000,"timestamp":"2026-01-19T11:42:10.652Z"}}
+]}

@@ -1,0 +1,11 @@
+{"sessionId":"session-a","projectHash":"hash-a","startTime":"2026-03-01T10:00:00.000Z"}
+{"id":"msg-0","timestamp":"2026-03-01T10:00:01.000Z","type":"user","content":"hello"}
+{"id":"msg-1","timestamp":"2026-03-01T10:00:02.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":900,"output":5,"cached":600,"thoughts":0,"tool":0,"total":905}}
+{"id":"msg-1","timestamp":"2026-03-01T10:00:03.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":1000,"output":20,"cached":600,"thoughts":30,"tool":5,"total":1055}}
+{"id":"msg-2","timestamp":"2026-03-01T10:00:04.000Z","type":"gemini","tokens":{"input":200,"output":10,"cached":100}}
+{not json
+{"id":"msg-3","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":7,"output":7}}
+{"id":"msg-4","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":0,"output":0}}
+{"timestamp":"2026-03-01T10:00:05.000Z","stats":{"models":{"gemini-2.5-pro":{"tokens":{"prompt":500,"candidates":40,"cached":200,"thoughts":10}}}}}
+{"id":"msg-5","timestamp":"2026-03-01T10:00:06.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":18446744073709551615,"output":1}}
+{"id":"msg-6","timestamp":"2026-03-01T10:00:07.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":12.9,"output":3}}

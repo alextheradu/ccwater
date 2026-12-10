@@ -1,0 +1,1 @@
+{"type":"session.shutdown","id":"nested-must-not-be-read","timestamp":"2026-03-01T00:00:00.000Z","data":{"modelMetrics":{"gpt-5.4":{"usage":{"inputTokens":1,"outputTokens":1},"requests":{"count":1}}}}}

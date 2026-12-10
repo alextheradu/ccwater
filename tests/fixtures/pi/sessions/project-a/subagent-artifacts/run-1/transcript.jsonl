@@ -1,0 +1,1 @@
+{"type":"message","timestamp":"2026-01-03T02:00:00.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"debug-transcript","usage":{"input":999999,"output":10,"cacheRead":20,"cacheWrite":3,"totalTokens":1000032,"cost":{"total":0.01}},"stopReason":"stop"}}

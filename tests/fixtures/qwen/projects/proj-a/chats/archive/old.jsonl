@@ -1,0 +1,2 @@
+{"type":"assistant","sessionId":"s1","model":"qwen3-coder-plus","timestamp":"2026-04-01T09:00:01.000Z","usageMetadata":{"promptTokenCount":1000,"candidatesTokenCount":200,"thoughtsTokenCount":50,"cachedContentTokenCount":400,"totalTokenCount":1200}}
+{"type":"assistant","sessionId":"s0","model":"qwen3-max","timestamp":"2026-03-31T09:00:00.000Z","usageMetadata":{"promptTokenCount":70,"candidatesTokenCount":7,"cachedContentTokenCount":100}}

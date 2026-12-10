@@ -1,0 +1,5 @@
+{"type":"session","version":3,"id":"child","timestamp":"2026-01-03T00:00:00.000Z","cwd":"/tmp/proj","parentSession":"2026-01-01T00-00-00-000Z_root.jsonl"}
+{"type":"message","id":"u1","parentId":null,"timestamp":"2026-01-02T09:59:00.000Z","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}
+{"type":"message","timestamp":"2026-01-02T10:00:00.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":100,"output":10,"cacheRead":20,"cacheWrite":3,"totalTokens":133,"cost":{"total":0.01}},"stopReason":"stop"},"id":"a1","parentId":"u1"}
+{"type":"message","timestamp":"2026-01-02T11:00:00.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":200,"output":20,"cacheRead":20,"cacheWrite":3,"totalTokens":243,"cost":{"total":0.01}},"stopReason":"stop"},"id":"a2","parentId":"a1"}
+{"type":"message","timestamp":"2026-01-03T01:00:00.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":50,"output":5,"cacheRead":20,"cacheWrite":3,"totalTokens":78,"cost":{"total":0.01}},"stopReason":"stop"},"id":"c1","parentId":"a2"}

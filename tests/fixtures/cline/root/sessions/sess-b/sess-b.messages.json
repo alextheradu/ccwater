@@ -1,0 +1,1 @@
+{"messages":[{"role":"assistant","ts":0,"modelInfo":{"id":"llama3.3","provider":"lmstudio"},"metrics":{"inputTokens":15,"outputTokens":2,"cacheReadTokens":3,"cacheWriteTokens":4}}]}

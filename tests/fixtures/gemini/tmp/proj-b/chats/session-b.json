@@ -1,0 +1,6 @@
+{"sessionId":"session-b","startTime":"2026-03-02T08:00:00.000Z","lastUpdated":"2026-03-02T09:00:00.000Z","messages":[
+{"id":"b-0","timestamp":"2026-03-02T08:00:01.000Z","type":"user","content":"hello"},
+{"id":"b-1","timestamp":"2026-03-02T08:00:02.000Z","type":"gemini","model":"gemini-2.5-pro","tokens":{"input":300,"output":25,"cached":0,"thoughts":15,"tool":0,"total":340}},
+{"id":"b-2","type":"gemini","model":"gemini-2.5-pro","tokens":{"input":50,"output":5}},
+"not a message"
+]}

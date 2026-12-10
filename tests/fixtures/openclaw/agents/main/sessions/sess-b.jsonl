@@ -1,0 +1,2 @@
+{"type":"message","message":{"role":"assistant","model":"glm-5","usage":{"input":10,"output":20,"cost":{"total":0.5}},"timestamp":1769753935279}}
+{"type":"message","message":{"role":"assistant","model":"glm-5","usage":{"input":10,"output":20,"cost":{"total":0.49}},"timestamp":1769753935279}}

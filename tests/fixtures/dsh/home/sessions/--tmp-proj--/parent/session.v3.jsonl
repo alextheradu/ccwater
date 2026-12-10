@@ -1,0 +1,3 @@
+{"type":"session","version":4,"id":"sid-parent","cwd":"/tmp/proj","createdAt":1785015039278}
+{"type":"request/header","seq":1,"time":1785015040000,"data":{"header":{"config":{"provider":"deepseek-official","model":"old-generation"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":999999,"outputTokens":999999}},"seq":3,"time":1785015045000}

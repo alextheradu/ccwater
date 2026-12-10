@@ -1,0 +1,1 @@
+{"messages":[{"role":"assistant","ts":0,"modelInfo":{"id":"vendor/custom-model"},"metrics":{"inputTokens":5000,"outputTokens":5000,"cacheReadTokens":0,"cacheWriteTokens":0}}]}

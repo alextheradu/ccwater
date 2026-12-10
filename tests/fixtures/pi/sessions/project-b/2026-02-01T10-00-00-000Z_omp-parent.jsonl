@@ -1,0 +1,7 @@
+{"type":"title","v":1,"title":"demo","updatedAt":"2026-02-01T10:00:00.000Z","pad":"      "}
+{"type":"session","version":3,"id":"omp-parent","timestamp":"2026-02-01T10:00:00.000Z","cwd":"/tmp/proj"}
+{"type":"message","id":"u1","parentId":null,"timestamp":"2026-02-01T10:00:01.000Z","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}
+{"type":"message","timestamp":"2026-02-01T10:00:05.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":1000,"output":10,"cacheRead":20,"cacheWrite":3,"totalTokens":1033,"cost":{"total":0.01}},"stopReason":"stop"},"id":"a1","parentId":"u1"}
+{"type":"message","timestamp":"2026-02-01T10:00:06.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":111,"output":10,"cacheRead":20,"cacheWrite":3,"totalTokens":144,"cost":{"total":0.01}},"stopReason":"stop"},"id":"x1","parentId":"u1"}
+{"type":"message","id":"u2","parentId":"a1","timestamp":"2026-02-01T10:01:00.000Z","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}
+{"type":"message","timestamp":"2026-02-01T10:01:05.000Z","message":{"role":"assistant","content":[],"provider":"openai","model":"gpt-5","usage":{"input":2000,"output":10,"cacheRead":20,"cacheWrite":3,"totalTokens":2033,"cost":{"total":0.01}},"stopReason":"stop"},"id":"a2","parentId":"u2"}

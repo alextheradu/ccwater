@@ -1,1 +1,5 @@
 /target
+.DS_Store
+# local secrets: npm token must only live in the NPM_TOKEN GitHub secret
+.npmrc
+.env*

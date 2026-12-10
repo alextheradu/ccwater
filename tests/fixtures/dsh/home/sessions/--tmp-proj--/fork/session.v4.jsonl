@@ -1,0 +1,6 @@
+{"type":"session","version":4,"id":"sid-fork","cwd":"/tmp/proj","isSeeded":true,"parentSession":"sid-parent","createdAt":1785100000000}
+{"type":"request/header","seq":1,"time":1785015040000,"data":{"header":{"config":{"provider":"deepseek-official","model":"deepseek-v4-pro"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":1200,"outputTokens":300,"cacheReadTokens":8000,"totalTokens":9500}},"seq":3,"time":1785015045000}
+{"type":"session/end-seed","seq":4,"time":1785100000000,"data":{"inherited":true}}
+{"type":"request/header","seq":5,"time":1785015040000,"data":{"header":{"config":{"provider":"anthropic","model":"claude-sonnet-4-5"},"tools":[]},"reason":"initial"}}
+{"type":"assistant/message","data":{"turn":1,"usage":{"inputTokens":3000,"outputTokens":500,"cacheWriteTokens":2000,"totalTokens":5500}},"seq":6,"time":1785100005000}

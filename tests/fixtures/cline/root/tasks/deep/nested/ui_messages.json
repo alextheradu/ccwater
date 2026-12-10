@@ -1,0 +1,1 @@
+[{"ts":1790000000000,"type":"say","say":"api_req_started","modelInfo":{"modelId":"vendor/custom-model"},"text":"{\"tokensIn\":5000,\"tokensOut\":5000,\"cacheReads\":0,\"cacheWrites\":0}"}]

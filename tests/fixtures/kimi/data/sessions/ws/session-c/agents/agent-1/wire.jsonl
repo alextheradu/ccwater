@@ -1,0 +1,5 @@
+{"type":"usage.record","usageScope":"turn","usage":{"inputOther":200,"output":20,"inputCacheRead":2000,"inputCacheCreation":30},"model":"kimi-code/kimi-k2.6","time":1794909600000}
+{"type":"usage.record","usageScope":"session","usage":{"inputOther":200,"output":20,"inputCacheRead":2000,"inputCacheCreation":30},"model":"kimi-code/kimi-k2.6","time":1794909601000}
+{"type":"usage.record","usageScope":"turn","usage":{"inputOther":5,"output":6},"time":1794909602000}
+{"type":"usage.record","usageScope":"turn","usage":{"inputOther":10,"output":2},"model":"kimi-k2"}
+{"type":"usage.record","model":"kimi-k2","usageScope":"turn","usage":{"inputOther":18446744073709551615,"output":1},"time":1794909603000}

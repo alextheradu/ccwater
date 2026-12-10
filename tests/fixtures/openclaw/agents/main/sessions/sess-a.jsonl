@@ -1,0 +1,15 @@
+{"type":"session","id":"sess-a","timestamp":"2026-01-30T06:00:00.000Z"}
+{"type":"model_change","provider":"openai-codex","modelId":"gpt-5.2"}
+{"type":"message","id":"m1","timestamp":"2026-01-30T06:18:50.000Z","message":{"role":"user","content":"hello"}}
+{"type":"message","id":"m2","message":{"role":"assistant","usage":{"input":1660,"output":55,"cacheRead":108928,"cacheWrite":12,"totalTokens":110655,"cost":{"total":0.02}},"timestamp":1769753935279}}
+{"type":"message","id":"m2","message":{"role":"assistant","usage":{"input":1660,"output":55,"cacheRead":108928,"cacheWrite":12,"totalTokens":110655,"cost":{"total":0.02}},"timestamp":1769753935279}}
+{"type":"custom","customType":"model-snapshot","data":{"provider":"ollama","modelId":"qwen3:8b"}}
+{"type":"message","timestamp":"2026-01-31T00:00:00Z","message":{"role":"assistant","timestamp":"invalid","usage":{"input":10,"output":2}}}
+{"type":"message","message":{"role":"assistant","model":"claude-opus-5","provider":"anthropic","usage":{"input":7,"output":3},"timestamp":"2026-02-01T00:00:00.000Z"}}
+{"type":"message","message":{"role":"assistant","model":"never-counted","usage":{"input":10,"output":2}}}
+{"type":"message","message":{"role":"assistant","model":"never-counted","usage":"oops"}}
+{"type":"message","message":{"role":"assistant","model":"never-counted","usage":{"inp
+{"type":"message","message":{"role":"toolResult","content":"cut off mid-wri
+{"type":"message","message":{"role":"assistant","model":"never-counted","usage":{"input":0,"output":0},"timestamp":1769753935279}}
+{"type":"message","message":{"role":"assistant","model":"never-counted","usage":{"totalTokens":222},"timestamp":1769753935279}}
+{"type":"message","message":{"role":"user","model":"never-counted","usage":{"input":5,"output":5},"timestamp":1769753935279}}
