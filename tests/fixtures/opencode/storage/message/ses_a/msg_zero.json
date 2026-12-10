@@ -1,0 +1,1 @@
+{"id":"msg_zero","sessionID":"ses_a","role":"assistant","modelID":"toy-model:latest","providerID":"ollama","time":{"created":1767312180000},"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}}}

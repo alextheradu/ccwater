@@ -1,0 +1,1 @@
+{"id":"msg_local","sessionID":"ses_a","role":"assistant","modelID":"toy-model:latest","providerID":"ollama","time":{"created":1767312060000},"tokens":{"input":3,"output":4,"reasoning":0,"cache":{"read":0,"write":0}},"cost":0}

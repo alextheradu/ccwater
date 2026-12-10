@@ -2,9 +2,15 @@
 name = "ccwater"
 version = "0.1.0"
 edition = "2024"
+description = "Estimate how much water your AI coding tools used, from their local logs"
+license = "MIT"
+repository = "https://github.com/alextheradu/ccwater"
+readme = "README.md"
+keywords = ["ai", "water", "claude", "codex", "usage"]
+categories = ["command-line-utilities"]
 
 [dependencies]
-chrono = { version = "0.4.46", default-features = false, features = ["serde", "std"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
 clap = { version = "4.6.10", features = ["derive"] }
 comfy-table = "8.0.1"
 dirs = "7.0.0"
@@ -15,3 +21,8 @@ toml = "1.2.3"
 ureq = "3.6.0"
 walkdir = "3.1.0"
 zstd = "0.14.5"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

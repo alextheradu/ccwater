@@ -13,16 +13,12 @@ use std::ops::{Add, AddAssign, Mul};
 /// The coefficients shipped with the binary.
 pub const BUNDLED: &str = include_str!("../water.toml");
 
-#[derive(Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug, Default, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Range {
     pub low: f64,
     pub mid: f64,
     pub high: f64,
-}
-
-impl Range {
-    pub const ZERO: Range = Range { low: 0.0, mid: 0.0, high: 0.0 };
 }
 
 impl Add for Range {
@@ -98,12 +94,13 @@ pub struct Config {
     pub default_tier: String,
     pub default_operator: String,
     pub tiers: BTreeMap<String, Tier>,
+    #[serde(default)]
     pub models: Vec<ModelRule>,
     pub operators: BTreeMap<String, Operator>,
     pub regions: BTreeMap<String, Region>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(serde::Serialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Estimate {
     pub kwh: Range,
     pub litres: Range,

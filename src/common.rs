@@ -38,8 +38,9 @@ impl Env {
 
     /// Comma-separated paths, None when unset or blank.
     pub fn list(&self, name: &str) -> Option<Vec<PathBuf>> {
-        let paths = self.var(name)?.split(',').map(str::trim).filter(|p| !p.is_empty());
-        Some(paths.map(PathBuf::from).collect())
+        let paths: Vec<PathBuf> =
+            self.var(name)?.split(',').map(str::trim).filter(|p| !p.is_empty()).map(PathBuf::from).collect();
+        (!paths.is_empty()).then_some(paths)
     }
 
     /// `home/<rel>` for each rel. Empty when there is no home directory.
@@ -198,6 +199,7 @@ mod tests {
         let env = Env::fake("/h", &[("A", "/a, /b,,")]);
         assert_eq!(env.list("A"), Some(vec![PathBuf::from("/a"), PathBuf::from("/b")]));
         assert_eq!(env.list("NOPE"), None);
+        assert_eq!(Env::fake("/h", &[("A", " , ")]).list("A"), None);
     }
 
     #[test]
