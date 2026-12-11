@@ -8,6 +8,7 @@ mod common;
 mod copilot;
 mod droid;
 mod dsh;
+mod fx;
 mod gemini;
 mod goose;
 mod grok;
@@ -15,6 +16,7 @@ mod hermes;
 mod kilo;
 mod kimi;
 mod openclaw;
+mod omniroute;
 mod opencode;
 mod pi;
 mod pricing;
@@ -92,6 +94,8 @@ const PROVIDERS: &[Provider] = &[
     (grok::PROVIDER, grok::roots, grok::parse),
     (zcode::PROVIDER, zcode::roots, zcode::parse),
     (dsh::PROVIDER, dsh::roots, dsh::parse),
+    (fx::PROVIDER, fx::roots, fx::parse),
+    (omniroute::PROVIDER, omniroute::roots, omniroute::parse),
 ];
 
 fn load_all(env: &Env) -> Parsed {
@@ -182,7 +186,7 @@ fn main() -> ExitCode {
         None => "each model is attributed to its operator's fleet-average water use (pick one with --region)".into(),
     };
     println!("This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {attribution}.");
-    println!("Coefficients and their sources: water.toml. Low / mid / high combine the low, mid and high value of every coefficient.");
+    println!("Coefficients and their sources: water.toml. Low / high combine each coefficient's bounds as independent uncertainties (in log space), not all extremes at once.");
     if total.unpriced > 0 {
         println!("Cost leaves out {} requests to models without a known price ({prices_source} LiteLLM prices).", thousands(total.unpriced));
     }

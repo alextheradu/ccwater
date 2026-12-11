@@ -45,7 +45,8 @@ downloaded on each run, with a bundled copy as fallback.
 
 ## Supported tools
 
-The same 20 sources as ccusage. "Checked" means its totals were compared with ccusage on real
+The same 20 sources as ccusage, plus fx and OmniRoute (no ccusage adapter; formats read from
+their source). "Checked" means its totals were compared with ccusage on real
 logs; the others are covered by fixture tests built from ccusage's parsers.
 
 | Tool | Default location | Override | Checked |
@@ -70,6 +71,8 @@ logs; the others are covered by fixture tests built from ccusage's parsers.
 | Grok Build CLI | `~/.grok/sessions` | `GROK_HOME` | yes |
 | ZCode | `~/.zcode/cli/db/db.sqlite` | `ZCODE_HOME` | |
 | DeepSeek Harness | `~/.dsh/sessions` | `DSH_HOME` | |
+| fx (Vercel Labs) | `~/.fx/sessions/v2` | `FX_HOME` | |
+| OmniRoute | `~/.omniroute/storage.sqlite` | `DATA_DIR` | |
 
 Logs are only read. SQLite databases are opened read-only and immutable; a database with a
 live write-ahead log is read from a private temporary copy, so nothing is written next to it.

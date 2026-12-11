@@ -5,6 +5,9 @@
 //! energy is facility energy, PUE included, because that is what published per-token figures
 //! measure. On-site WUE is defined per kWh of IT energy (The Green Grid), so it applies to
 //! energy / PUE. Same as Ren et al.'s e_IT x (WUE + PUE x offsite) and Jegham et al. (2025).
+//!
+//! Low / high treat the coefficients as independent: each one alone at its low and its high
+//! gives a log deviation from mid, and each side's deviations add in quadrature.
 
 use crate::usage::UsageEvent;
 use serde::Deserialize;
@@ -35,14 +38,6 @@ impl AddAssign for Range {
     }
 }
 
-/// Bound-wise product: low with low, high with high.
-impl Mul for Range {
-    type Output = Range;
-    fn mul(self, o: Range) -> Range {
-        Range { low: self.low * o.low, mid: self.mid * o.mid, high: self.high * o.high }
-    }
-}
-
 impl Mul<f64> for Range {
     type Output = Range;
     fn mul(self, k: f64) -> Range {
@@ -50,14 +45,11 @@ impl Mul<f64> for Range {
     }
 }
 
-/// Wh per million tokens of each kind.
 #[derive(Deserialize, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Tier {
-    pub input: Range,
+    /// Wh per million output tokens.
     pub output: Range,
-    pub cache_read: Range,
-    pub cache_write: Range,
 }
 
 #[derive(Deserialize, Debug)]
@@ -95,6 +87,12 @@ pub struct Config {
     pub bottle_litres: f64,
     pub default_tier: String,
     pub default_operator: String,
+    /// Wh per uncached input token / Wh per output token.
+    pub input_per_output: Range,
+    /// Wh per cache-read token / Wh per uncached input token.
+    pub cache_read_per_input: Range,
+    /// Wh per cache-write token / Wh per uncached input token.
+    pub cache_write_per_input: Range,
     pub tiers: BTreeMap<String, Tier>,
     #[serde(default)]
     pub models: Vec<ModelRule>,
@@ -108,6 +106,8 @@ pub struct Estimate {
     pub litres: Range,
 }
 
+// shortcut: summing events adds lows and highs as if every event's errors were fully correlated:
+// exact within one tier and region, a little wide across them. Upgrade: carry per-factor deviations.
 impl AddAssign for Estimate {
     fn add_assign(&mut self, o: Estimate) {
         self.kwh += o.kwh;
@@ -139,17 +139,26 @@ impl Config {
                 return Err(missing("region", &op.region));
             }
         }
-        let tiers = c.tiers.iter().flat_map(|(n, t)| {
-            [("input", t.input), ("output", t.output), ("cache_read", t.cache_read), ("cache_write", t.cache_write)]
-                .map(|(k, r)| (format!("tiers.{n}.{k}"), r))
-        });
+        // Energy factors scale the result, so a zero mid would hide every bound.
+        let energy = c.tiers.iter().map(|(n, t)| (format!("tiers.{n}.output"), t.output)).chain([
+            ("input_per_output".to_string(), c.input_per_output),
+            ("cache_read_per_input".to_string(), c.cache_read_per_input),
+            ("cache_write_per_input".to_string(), c.cache_write_per_input),
+        ]);
+        let energy: Vec<_> = energy.collect();
+        if let Some((name, _)) = energy.iter().find(|(_, r)| r.mid <= 0.0) {
+            return Err(format!("water.toml: {name} needs mid > 0"));
+        }
+        if let Some(name) = c.regions.iter().find(|(_, r)| r.wue.mid + r.offsite.mid <= 0.0).map(|(n, _)| n) {
+            return Err(format!("water.toml: regions.{name} needs wue.mid + offsite.mid > 0"));
+        }
         let regions = c.regions.iter().flat_map(|(n, r)| {
             [("pue", r.pue), ("wue", r.wue), ("offsite", r.offsite)].map(|(k, v)| (format!("regions.{n}.{k}"), v))
         });
         if let Some(name) = c.regions.iter().find(|(_, r)| r.pue.low < 1.0).map(|(n, _)| n) {
             return Err(format!("water.toml: regions.{name}.pue must be at least 1"));
         }
-        for (name, r) in tiers.chain(regions) {
+        for (name, r) in energy.into_iter().chain(regions) {
             if !(0.0 <= r.low && r.low <= r.mid && r.mid <= r.high) {
                 return Err(format!("water.toml: {name} must satisfy 0 <= low <= mid <= high"));
             }
@@ -188,16 +197,32 @@ impl Config {
             return Estimate::default();
         }
         let tier = &self.tiers[self.classify(&event.model).0];
-        let per_mtok = |n: u64| n as f64 / 1e6;
-        let wh = tier.input * per_mtok(event.input)
-            + tier.output * per_mtok(event.output)
-            + tier.cache_read * per_mtok(event.cache_read)
-            + tier.cache_write * per_mtok(event.cache_write);
-        let kwh = wh * 1e-3;
         let r = &self.regions[self.region_for(event, region_override)];
-        // Crossed: the highest PUE gives the least on-site water per facility kWh.
-        let onsite = Range { low: r.wue.low / r.pue.high, mid: r.wue.mid / r.pue.mid, high: r.wue.high / r.pue.low };
-        Estimate { kwh, litres: kwh * (onsite + r.offsite) }
+        let factors = [tier.output, self.input_per_output, self.cache_read_per_input, self.cache_write_per_input, r.wue, r.pue, r.offsite];
+        let mtok = |n: u64| n as f64 / 1e6;
+        // [kWh, litres] with every factor at one chosen value.
+        let point = |[output, input, read, write, wue, pue, offsite]: [f64; 7]| {
+            let kwh = output * (mtok(event.output) + input * (mtok(event.input) + read * mtok(event.cache_read) + write * mtok(event.cache_write))) * 1e-3;
+            [kwh, kwh * (wue / pue + offsite)]
+        };
+        let mid = factors.map(|f| f.mid);
+        let at_mid = point(mid);
+        // Per output: summed squared log deviations below and above mid.
+        let mut spread = [[0.0f64; 2]; 2];
+        for (i, f) in factors.iter().enumerate() {
+            for bound in [f.low, f.high] {
+                let mut v = mid;
+                v[i] = bound;
+                for (s, (x, m)) in spread.iter_mut().zip(point(v).into_iter().zip(at_mid)) {
+                    if m > 0.0 {
+                        let d = (x / m).ln(); // -inf when a bound is 0: low becomes 0
+                        s[(d > 0.0) as usize] += d * d;
+                    }
+                }
+            }
+        }
+        let range = |m: f64, [down, up]: [f64; 2]| Range { low: m * (-down.sqrt()).exp(), mid: m, high: m * up.sqrt().exp() };
+        Estimate { kwh: range(at_mid[0], spread[0]), litres: range(at_mid[1], spread[1]) }
     }
 }
 
@@ -211,17 +236,15 @@ bottle_litres = 0.5
 default_tier = "medium"
 default_operator = "unknown"
 
+input_per_output      = { low = 0.01, mid = 0.01, high = 0.01 }
+cache_read_per_input  = { low = 0.1,  mid = 0.1,  high = 0.1 }
+cache_write_per_input = { low = 1.0,  mid = 1.0,  high = 1.0 }
+
 [tiers.medium]
-input       = { low = 10.0,   mid = 20.0,   high = 40.0 }
-output      = { low = 1000.0, mid = 2000.0, high = 4000.0 }
-cache_read  = { low = 1.0,    mid = 2.0,    high = 4.0 }
-cache_write = { low = 10.0,   mid = 20.0,   high = 40.0 }
+output = { low = 1000.0, mid = 2000.0, high = 4000.0 }
 
 [tiers.large]
-input       = { low = 100.0,   mid = 200.0,   high = 400.0 }
-output      = { low = 10000.0, mid = 20000.0, high = 40000.0 }
-cache_read  = { low = 10.0,    mid = 20.0,    high = 40.0 }
-cache_write = { low = 100.0,   mid = 200.0,   high = 400.0 }
+output = { low = 10000.0, mid = 20000.0, high = 40000.0 }
 
 [[models]]
 match = ["opus", "Mythos"]
@@ -286,20 +309,43 @@ offsite = { low = 0.0, mid = 0.0, high = 0.0 }
         assert!(close(e.kwh, Range { low: 1.011, mid: 2.022, high: 4.044 }), "{:?}", e.kwh);
     }
 
+    /// mid x exp(-/+ sqrt(sum of squared log ratios)) for the ratios each factor gives alone.
+    fn combined(mid: f64, below: &[f64], above: &[f64]) -> Range {
+        let rss = |r: &[f64]| r.iter().map(|x| x.ln().powi(2)).sum::<f64>().sqrt();
+        Range { low: mid * (-rss(below)).exp(), mid, high: mid * rss(above).exp() }
+    }
+
     #[test]
     fn water_is_facility_energy_times_onsite_over_pue_plus_offsite() {
         // 1 kWh mid in fleet-a (PUE 1): 1 x (0.2 / 1 + 2.0) = 2.2 L
         let e = cfg().estimate(&ev("claude-haiku", 0, 500_000, 0, 0), None);
-        assert!(close(e.kwh, Range { low: 0.5, mid: 1.0, high: 2.0 }));
-        assert!(close(e.litres, Range { low: 0.5 * 1.1, mid: 2.2, high: 2.0 * 4.4 }), "{:?}", e.litres);
+        assert!(close(e.kwh, Range { low: 0.5, mid: 1.0, high: 2.0 }), "{:?}", e.kwh);
+        // energy halves / doubles; WUE 0.1 / 0.4 and off-site 1 / 4 move 2.2 to 2.1, 2.4, 1.2, 4.2
+        let want = combined(2.2, &[0.5, 2.1 / 2.2, 1.2 / 2.2], &[2.0, 2.4 / 2.2, 4.2 / 2.2]);
+        assert!(close(e.litres, want), "{:?}", e.litres);
+    }
+
+    #[test]
+    fn independent_bounds_are_narrower_than_stacking_every_extreme() {
+        let e = cfg().estimate(&ev("claude-haiku", 0, 500_000, 0, 0), None);
+        assert!(e.litres.low > 0.5 * 1.1 && e.litres.high < 2.0 * 4.4, "{:?}", e.litres);
     }
 
     #[test]
     fn pue_bounds_are_crossed_because_a_higher_pue_means_less_on_site_water() {
         // global: PUE 1.1 / 1.2 / 1.5, WUE 0.5 / 1.0 / 2.0, off-site 1 / 3 / 5, energy 0.5 / 1 / 2 kWh
         let e = cfg().estimate(&ev("mystery", 0, 500_000, 0, 0), None);
-        let want = Range { low: 0.5 * (0.5 / 1.5 + 1.0), mid: 1.0 / 1.2 + 3.0, high: 2.0 * (2.0 / 1.1 + 5.0) };
+        let mid = 1.0 / 1.2 + 3.0;
+        let at = |wue: f64, pue: f64, off: f64| (wue / pue + off) / mid;
+        let want = combined(mid, &[0.5, at(1.0, 1.5, 3.0), at(0.5, 1.2, 3.0), at(1.0, 1.2, 1.0)], &[2.0, at(1.0, 1.1, 3.0), at(2.0, 1.2, 3.0), at(1.0, 1.2, 5.0)]);
         assert!(close(e.litres, want), "{:?}", e.litres);
+    }
+
+    #[test]
+    fn a_zero_bound_sends_low_to_zero_without_nan() {
+        let zero = Config::parse(&TEST.replacen("wue     = { low = 0.1", "wue     = { low = 0.0", 1).replacen("offsite = { low = 1.0, mid = 2.0", "offsite = { low = 0.0, mid = 2.0", 1)).unwrap();
+        let e = zero.estimate(&ev("claude-haiku", 0, 500_000, 0, 0), None);
+        assert!(e.litres.low < 0.5 * 2.2 && e.litres.low >= 0.0 && e.litres.high.is_finite(), "{:?}", e.litres);
     }
 
     #[test]
@@ -341,6 +387,8 @@ offsite = { low = 0.0, mid = 0.0, high = 0.0 }
         assert!(Config::parse(&unordered).is_err());
         let below_one = TEST.replacen("pue     = { low = 1.0, mid = 1.0, high = 1.0 }", "pue     = { low = 0.0, mid = 1.0, high = 1.0 }", 1);
         assert!(Config::parse(&below_one).unwrap_err().contains("pue"));
+        let zero_mid = TEST.replacen("input_per_output      = { low = 0.01, mid = 0.01", "input_per_output      = { low = 0.0, mid = 0.0", 1);
+        assert!(Config::parse(&zero_mid).unwrap_err().contains("input_per_output"));
     }
 
     #[test]

@@ -130,11 +130,11 @@ mod tests {
 bottle_litres = 0.5
 default_tier = "t"
 default_operator = "o"
+input_per_output = { low = 1.0, mid = 1.0, high = 1.0 }
+cache_read_per_input = { low = 1.0, mid = 1.0, high = 1.0 }
+cache_write_per_input = { low = 1.0, mid = 1.0, high = 1.0 }
 [tiers.t]
-input       = { low = 0.0, mid = 0.0, high = 0.0 }
-output      = { low = 1000.0, mid = 2000.0, high = 4000.0 }
-cache_read  = { low = 0.0, mid = 0.0, high = 0.0 }
-cache_write = { low = 0.0, mid = 0.0, high = 0.0 }
+output = { low = 1000.0, mid = 2000.0, high = 4000.0 }
 [operators.o]
 region = "r"
 [regions.r]

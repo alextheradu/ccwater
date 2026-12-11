@@ -7,9 +7,12 @@
 # PUE. Same as Ren et al. "Making AI Less Thirsty" (arXiv:2304.03271): e_IT x (WUE + PUE x offsite),
 # and Jegham et al. "How Hungry is AI?" (arXiv:2505.09598): (E/PUE) x WUE_site + E x WUE_source.
 #
-# Every coefficient has a low, mid and high value. The printed low / mid / high combine the low,
-# mid and high values of every coefficient (with PUE crossed, since a higher PUE means less
-# on-site water per facility kWh). The spread is wide on purpose: the published evidence is.
+# Every coefficient has a low, mid and high value. The printed mid uses every mid value. The printed
+# low and high treat the coefficients as independent: each one moved alone to its low and to its
+# high gives a log deviation from mid, and the deviations on each side add in quadrature
+# (low = mid x exp(-sqrt(sum d^2)), as for a product of independent lognormal factors). Taking
+# every coefficient at its extreme at once would claim all sources err the same way together.
+# The spread is still wide: the published evidence is.
 #
 # Sources, cited below by short name:
 #   [Google25]  Elsworth et al. (Google), "Measuring the environmental impact of delivering AI at
@@ -77,33 +80,35 @@ default_operator = "unknown"
 # Reasoning tokens are counted as output tokens ([MLE26]: most of the extra cost of reasoning
 # comes from ~10x more tokens).
 #
-# Input (uncached) = output rate x 0.001 / 0.2 / 1.2:
-#   low 1/850 measured on vLLM [Ruf26]; mid = providers' 1:5 input:output price ratio, a proxy
-#   [AnthPrice, OAIPrice]; high = analytical 1.2x [Vartz26]. The weakest coefficient here.
-# Cache read = input rate x 0.025 / 0.1 / 0.1:
+# Input, cache-read and cache-write rates are ratios, shared by every tier, so each counts as one
+# uncertain factor:
+# input_per_output (uncached input Wh per output Wh) 0.0012 / 0.2 / 1.0:
+#   low: "one output token consumes approximately 850× more energy than an input token in vLLM",
+#   Llama-3.1 8B on A100, unbatched, GPU only [Ruf26 Sec. 6.2]; mid = providers' 1:5 input:output
+#   price ratio, a proxy [AnthPrice, OAIPrice]; high = equal dense FLOPs per prefill and decode
+#   token, "Cpre,dense = KNTin, Cdec,dense = KNTout" [Vartz26 Eq. 7]. Vartz26's simplified
+#   estimator uses 1.2x for short prompts (Eq. 23) but derives no such factor, so not used.
+#   The weakest coefficient here.
+# cache_read_per_input 0.025 / 0.1 / 0.1:
 #   price multipliers only [AnthPrice: 0.025x-0.1x; OAIPrice: 0.05x-0.1x; GooPrice: 0.1x]. No
-#   energy measurement of cache reads exists. Cache reads are most of an agent's tokens.
-# Cache write = input rate x 1: a cache write is a normal prefill plus storage; the 1.25x / 2x
-#   price multipliers [AnthPrice] reflect storage. Judgement, not a published figure.
+#   energy measurement of cache reads exists; neither Ruf26 nor Vartz26 measures prefix-cache
+#   hits. Cache reads are most of an agent's tokens.
+# cache_write_per_input 1: a cache write is a normal prefill plus storage; the 1.25x / 2x price
+#   multipliers [AnthPrice] reflect storage. Judgement, not a published figure.
 # ---------------------------------------------------------------------------------------------
 
+input_per_output      = { low = 0.0012, mid = 0.2, high = 1.0 }
+cache_read_per_input  = { low = 0.025,  mid = 0.1, high = 0.1 }
+cache_write_per_input = { low = 1.0,    mid = 1.0, high = 1.0 }
+
 [tiers.small]
-output      = { low = 15.0,     mid = 150.0,  high = 600.0 }
-input       = { low = 0.015,    mid = 30.0,   high = 720.0 }
-cache_read  = { low = 0.000375, mid = 3.0,    high = 72.0 }
-cache_write = { low = 0.015,    mid = 30.0,   high = 720.0 }
+output = { low = 15.0,  mid = 150.0,  high = 600.0 }
 
 [tiers.medium]
-output      = { low = 70.0,     mid = 600.0,  high = 3000.0 }
-input       = { low = 0.07,     mid = 120.0,  high = 3600.0 }
-cache_read  = { low = 0.00175,  mid = 12.0,   high = 360.0 }
-cache_write = { low = 0.07,     mid = 120.0,  high = 3600.0 }
+output = { low = 70.0,  mid = 600.0,  high = 3000.0 }
 
 [tiers.large]
-output      = { low = 180.0,    mid = 1500.0, high = 5000.0 }
-input       = { low = 0.18,     mid = 300.0,  high = 6000.0 }
-cache_read  = { low = 0.0045,   mid = 30.0,   high = 600.0 }
-cache_write = { low = 0.18,     mid = 300.0,  high = 6000.0 }
+output = { low = 180.0, mid = 1500.0, high = 5000.0 }
 
 # ---------------------------------------------------------------------------------------------
 # Models: case-insensitive substrings of the model id. For the tier and for the operator

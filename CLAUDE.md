@@ -89,9 +89,11 @@ Formats of the other 13 sources are documented at the top of each module.
 
 `water_L = energy_kWh × (onsite_WUE / PUE + offsite_L_per_kWh)`. Energy is facility-level (PUE
 included), as published per-query figures are; WUE is per IT kWh, hence `/ PUE` (Ren et al.,
-Jegham et al.). Low / mid / high combine each coefficient's bounds, PUE crossed. Energy from
-tokens: Wh per million output / input / cache-read / cache-write tokens per tier; model → tier
-and model → operator rules, operator → fleet region preset. `--region` overrides; a real
+Jegham et al.). Mid uses every mid value; low / high move each coefficient alone to its bounds
+and add the log deviations in quadrature (independent factors, PUE crossed by direction).
+Energy from tokens: Wh per million output tokens per tier, times shared ratios for input,
+cache-read and cache-write tokens; model → tier and model → operator rules, operator → fleet
+region preset. `--region` overrides; a real
 `region` on the event comes next. Every number in `water.toml` cites its source in a comment.
 
 ## Phases
