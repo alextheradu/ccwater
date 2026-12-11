@@ -1,64 +1,64 @@
 # ccwater
 
-ccwater is like ccusage but for water. it reads the logs your ai coding tools already keep on your machine and estimates how much water you've burned through (approximately). everything runs locally, no server at all, so none of your usage leaves your computer.
+npm package that tracks how much water your ai coding tools have used (approximately). its based on ccusage. reads the logs your tools already keep, all runs locally, no server at all.
 
 ```sh
 npx ccwater
 ```
 
-that's it. if you're using claude code, codex, copilot cli or basically any other agent, it'll find the logs.
-
-## commands
+## usage
 
 ```sh
 npx ccwater              # per provider and model
-npx ccwater daily        # per day (weekly, monthly too), plus the change from the period before
-npx ccwater blocks       # per five-hour block of activity
-npx ccwater projects     # per project (working directory), for tools whose logs say which one
-npx ccwater webui        # dashboard in your browser (one local html file, still no server)
-npx ccwater share        # one paragraph you can paste somewhere, or --svg for a badge
+npx ccwater daily        # per day (also weekly, monthly) w/ change from last period
+npx ccwater blocks       # per 5 hour block
+npx ccwater projects     # per project (working dir), only for tools that log it
+npx ccwater webui        # dashboard in your browser, one local html file
+npx ccwater share        # paragraph to paste somewhere, --svg for a badge
 npx ccwater statusline   # one line for claude code's status line
 npx ccwater regions      # region presets for --region
 ```
 
-options: `--since` / `--until` (`YYYYMMDD` or `YYYY-MM-DD`, local time), `--region <preset>`, `--json`, `--offline` (uses the bundled price list instead of downloading litellm's).
+options:
+- `--since` / `--until` (`YYYYMMDD` or `YYYY-MM-DD`, local time)
+- `--region <preset>`
+- `--json`
+- `--offline` (uses the bundled price list instead of downloading litellm's)
 
-every report also shows CO₂e and compares your total to stuff you actually know, like water bottles, showers, cups of coffee and km driven.
+reports also show CO₂e and compare the total to bottles, showers, cups of coffee and km driven.
 
 ### claude code status line
 
-add this to `~/.claude/settings.json` (install ccwater first so it's not waiting on npx every time):
+install ccwater first so it doesnt wait on npx, then add this to `~/.claude/settings.json`:
 
 ```json
 { "statusLine": { "type": "command", "command": "ccwater statusline" } }
 ```
 
-it shows today's mid estimate and caches it for a minute.
+shows todays mid estimate, cached for a minute.
 
-## ok but it's an estimate
+## how its calculated
 
-every water number shows up as **low / mid / high**, and yeah the range is wide on purpose. nobody publishes energy per token for commercial models, nobody's measured what input and cached tokens actually cost at production scale, and your logs don't say which datacenter answered you. so i'm not gonna pretend to be precise.
-
-here's the math:
+water is shown as **low / mid / high** and the range is wide. nobody publishes energy per token for commercial models, input and cached token energy hasnt been measured at production scale, and logs dont say which datacenter served the request.
 
 ```
 water_L = energy_kWh × (on-site WUE / PUE + off-site L per kWh)
 ```
 
-- **energy** comes from tokens: Wh per million output, input, cache-read and cache-write tokens, per model size tier. cache reads get their own way lower rate, which matters a lot since they're most of an agent's tokens.
-- **on-site water** is the datacenter's water usage effectiveness (basically cooling).
-- **off-site water** is the water used to make the electricity, and it's usually the bigger part.
-- **region**: by default each model family is counted at its cloud's fleet average (anthropic → aws, openai → azure, gemini → google). use `--region` to pick a preset instead. if a log names a real region (like claude code's `inference_geo`), that gets used.
-- **local models** (ollama, lm studio, llama.cpp, etc) get their own rows with zero datacenter water.
-- **CO₂e** is the same energy times the region's grid carbon intensity. that's location-based, so the grid average, not whatever renewables the operator bought. sources are ember via our world in data, plus epa egrid for us subregions.
+- **energy**: Wh per million output, input, cache read and cache write tokens, per model size tier. cache reads have a much lower rate since theyre most of an agent's tokens
+- **on-site water**: datacenter WUE (cooling)
+- **off-site water**: water used to generate the electricity, usually the bigger part
+- **region**: defaults to each model family's cloud fleet average (anthropic → aws, openai → azure, gemini → google). `--region` picks a preset. if a log has a real region (claude code's `inference_geo`) it uses that
+- **local models** (ollama, lm studio, llama.cpp, etc) get their own rows with 0 datacenter water
+- **CO₂e**: same energy × the region's grid carbon intensity (location based, grid average, not renewable purchases). sources: ember via our world in data, epa egrid for us subregions
 
-every number and where it came from is in [`water.toml`](water.toml). the main sources: google's gemini disclosure (elsworth et al. 2025), li, yang, islam & ren "making ai less thirsty", jegham et al. "how hungry is ai?", ecologits, epoch ai, ml.energy, lbnl's 2024 us data center energy usage report, wri's water factors for electricity, and the operators' own pue and wue reports.
+all the coefficients and their sources are in [`water.toml`](water.toml). main sources: google's gemini disclosure (elsworth et al. 2025), li, yang, islam & ren "making ai less thirsty", jegham et al. "how hungry is ai?", ecologits, epoch ai, ml.energy, lbnl's 2024 us data center energy usage report, wri's water factors for electricity, and the operators' own pue/wue reports.
 
-cost comes from [litellm's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json), downloaded every run, with a bundled copy as a fallback.
+cost uses [litellm's price list](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json), downloaded each run with a bundled copy as fallback.
 
 ## supported tools
 
-it covers the same 20 sources as ccusage, plus fx, omniroute, roo code, continue and zed (ccusage doesn't have adapters for those, so i read the formats from their source). "checked" means i compared the totals against ccusage on real logs. the rest are covered by fixture tests built from ccusage's parsers.
+same 20 sources as ccusage plus fx, omniroute, roo code, continue and zed (ccusage doesnt have these, formats are from their source). checked = totals compared with ccusage on real logs. the rest have fixture tests based on ccusage's parsers.
 
 | tool | default location | override | checked |
 |---|---|---|---|
@@ -88,23 +88,23 @@ it covers the same 20 sources as ccusage, plus fx, omniroute, roo code, continue
 | Continue | `~/.continue/dev_data/devdata.sqlite` | `CONTINUE_GLOBAL_DIR` | local models only |
 | Zed | Zed data dir `threads/threads.db` | `ZED_DATA_DIR` | |
 
-some notes:
-- projects come from claude code, codex, copilot cli, grok, roo code and zed logs.
-- continue logs its own token count for the whole prompt with no cache split, so its input counts as uncached and runs high.
-- zed keeps one running total per thread, dated at the thread's last update.
-- aider isn't supported since it doesn't keep a log outside each project's own folder.
+notes:
+- projects work for claude code, codex, copilot cli, grok, roo code and zed
+- continue logs its own token count for the whole prompt with no cache split, so input counts as uncached and runs high
+- zed keeps one running total per thread, dated at the thread's last update
+- no aider, it doesnt keep logs outside each project's folder
 
-ccwater only reads your logs, it never writes to them. sqlite databases get opened read-only and immutable, and if a database has a live write-ahead log, it reads from a private temp copy so nothing gets written next to it.
+logs are only read. sqlite dbs are opened read only + immutable. if a db has a live write-ahead log it reads from a private temp copy so nothing gets written next to it.
 
-## building it yourself
+## build
 
 ```sh
 cargo test
 cargo run --release
 ```
 
-releases are built with [cargo-dist](https://opensource.axo.dev/cargo-dist/) (`dist-workspace.toml`), which also makes the npm package behind `npx ccwater`.
+releases use [cargo-dist](https://opensource.axo.dev/cargo-dist/) (`dist-workspace.toml`), which also builds the npm package for `npx ccwater`.
 
 ## credits
 
-huge thanks to [ccusage](https://github.com/ryoppippi/ccusage) by ryoppippi and contributors (MIT). i use it a lot and mostly copied how it works. its adapters figured out where every tool keeps its logs, how to read them and how not to count the same request twice, and ccwater's parsers follow them.
+based on [ccusage](https://github.com/ryoppippi/ccusage) by ryoppippi and contributors (MIT). its adapters figured out where each tool keeps its logs, how to read them and how to not double count requests. ccwater's parsers follow them.
