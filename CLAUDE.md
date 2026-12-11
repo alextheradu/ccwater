@@ -113,7 +113,8 @@ factor. `[[comparisons]]` in water.toml give the "about the same as" line. `--re
 7. cargo-dist with the npm installer so `npx ccwater` works. Do not publish.
 
 All phases implemented (Dec 2026); the user asked to do them in one go instead of stopping
-after each. CI in `.github/workflows/release.yml` has no npm publish job on purpose.
+after each. Release: `scripts/release.sh patch|minor|major|X.Y.Z` bumps, tags and pushes;
+`.github/workflows/release.yml` then publishes to npm (needs the `NPM_TOKEN` secret).
 
 ## Commands
 
