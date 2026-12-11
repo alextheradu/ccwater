@@ -16,6 +16,7 @@ mod grok;
 mod hermes;
 mod kilo;
 mod kimi;
+mod kitty;
 mod openclaw;
 mod omniroute;
 mod opencode;
@@ -260,23 +261,14 @@ fn main() -> ExitCode {
         println!("No usage found in the logs of any supported tool.");
         return ExitCode::SUCCESS;
     }
-    println!();
-    println!(
-        "  {} {}  {}",
-        paint.fg(45, "\u{1F4A7}"),
-        paint.sgr("1;38;5;45", "ccwater"),
-        paint.sgr("2", "\u{00B7} the water behind your AI coding tools"),
-    );
-    println!();
-    println!("{}", table(&rows, &total, group, paint));
-    println!();
-    match group {
+    let mut tail = vec![String::new()];
+    tail.extend(match group {
         Group::Day => sparkline(&rows, "Water per active day", paint),
         Group::Block => sparkline(&rows, "Water per 5-hour block", paint),
         _ => bars(&rows, group, paint),
-    }
-    println!();
-    println!(
+    });
+    tail.push(String::new());
+    tail.push(format!(
         "  {} {} {}",
         paint.fg(45, "\u{1F4A7}"),
         paint.sgr("1;38;5;45", &format!("\u{2248} {} L of water", amount(total.estimate.litres.mid))),
@@ -288,30 +280,69 @@ fn main() -> ExitCode {
                 (cfg.bottle_litres * 1000.0).round(),
             )
         ),
-    );
+    ));
     if let Some(g) = gauge(total.estimate.litres, 32, paint) {
-        println!("     {g}");
+        tail.push(format!("     {g}"));
     }
     let co2 = total.estimate.co2_kg;
-    println!(
+    tail.push(format!(
         "  {} {}",
         paint.fg(250, "\u{2601}\u{fe0f}"),
         paint.sgr("38;5;250", &format!("\u{2248} {} kg CO\u{2082}e (range {} to {} kg)", amount(co2.mid), amount(co2.low), amount(co2.high))),
-    );
+    ));
     let count = |n: f64| if n >= 10.0 { thousands(n.round() as u64) } else { format!("{n:.1}") };
     let familiar: Vec<String> = comparisons(&cfg, &total).iter().map(|(label, n)| format!("{} {label}", count(*n))).collect();
     if !familiar.is_empty() {
-        println!("     {}", paint.sgr("2", &format!("about the same as {}", familiar.join(", "))));
+        tail.push(format!("     {}", paint.sgr("2", &format!("about the same as {}", familiar.join(", ")))));
     }
-    println!();
-    let note = |s: &str| println!("  {}", paint.sgr("2", s));
-    note(&format!("This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {}.", attribution(&cfg, region.as_deref())));
-    note("Coefficients and their sources: water.toml. Low / high combine each coefficient's bounds as independent uncertainties (in log space), not all extremes at once.");
+    tail.push(String::new());
+    let mut notes = vec![
+        format!("This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {}.", attribution(&cfg, region.as_deref())),
+        "Coefficients and their sources: water.toml. Low / high combine each coefficient's bounds as independent uncertainties (in log space), not all extremes at once.".to_string(),
+    ];
     if total.unpriced > 0 {
-        note(&format!("Cost leaves out {} requests to models without a known price ({prices_source} LiteLLM prices).", thousands(total.unpriced)));
+        notes.push(format!("Cost leaves out {} requests to models without a known price ({prices_source} LiteLLM prices).", thousands(total.unpriced)));
     }
     if parsed.skipped > 0 {
-        note(&format!("{} malformed log lines were skipped.", thousands(parsed.skipped as u64)));
+        notes.push(format!("{} malformed log lines were skipped.", thousands(parsed.skipped as u64)));
+    }
+
+    // Fit one screen: fold table rows until header + table + tail fit the window's height.
+    let header = [
+        String::new(),
+        format!(
+            "  {} {}  {}",
+            paint.fg(45, "\u{1F4A7}"),
+            paint.sgr("1;38;5;45", "ccwater"),
+            paint.sgr("2", "\u{00B7} the water behind your AI coding tools"),
+        ),
+        String::new(),
+    ];
+    let mut fold = 0;
+    let mut t = table(&rows, &total, group, paint, fold);
+    if let Some((height, width)) = terminal_size() {
+        notes.push("Some rows are folded to fit the window; pipe the output (`| less`) to see every row.".into());
+        let fixed: usize = header.iter().chain(&tail).map(|l| screen_lines(l, width)).sum::<usize>()
+            + notes.iter().map(|n| screen_lines(&format!("  {n}"), width)).sum::<usize>();
+        let budget = height.saturating_sub(fixed + 1); // + 1 for the shell prompt
+        let max = foldable(&rows, group);
+        while fold < max && t.to_string().lines().count() > budget {
+            fold += 1;
+            t = table(&rows, &total, group, paint, fold);
+        }
+        if fold == 0 {
+            notes.pop();
+        }
+    }
+    for line in &header {
+        println!("{line}");
+    }
+    println!("{t}");
+    for line in &tail {
+        println!("{line}");
+    }
+    for n in &notes {
+        println!("  {}", paint.sgr("2", n));
     }
     ExitCode::SUCCESS
 }
@@ -474,7 +505,33 @@ fn label_colors(rows: &[Row]) -> Vec<(&str, u8)> {
     seen
 }
 
-fn table(rows: &[Row], total: &Row, group: Group, paint: Paint) -> Table {
+/// How many fold steps `table` accepts: providers that can collapse to one row (model view), else
+/// rows that can merge into one "earlier" / "others" row.
+fn foldable(rows: &[Row], group: Group) -> usize {
+    match group {
+        Group::Model => collapsible(rows).len(),
+        _ => rows.len().saturating_sub(2),
+    }
+}
+
+/// Providers with more than one model, most models first: the first to collapse when folding.
+fn collapsible(rows: &[Row]) -> Vec<&str> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for r in rows {
+        match counts.iter_mut().find(|(l, _)| *l == r.label) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((&r.label, 1)),
+        }
+    }
+    counts.retain(|&(_, n)| n > 1);
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.into_iter().map(|(l, _)| l).collect()
+}
+
+/// `fold` > 0 shortens the table to fit a window: in the model view the `fold` providers with
+/// the most models show one row each; otherwise `fold + 1` rows merge into one (the oldest
+/// periods, or the smallest projects).
+fn table(rows: &[Row], total: &Row, group: Group, paint: Paint, fold: usize) -> Table {
     let (label, detail) = match group {
         Group::Model => ("Provider", "Model"),
         Group::Day => ("Day", "Providers"),
@@ -533,9 +590,29 @@ fn table(rows: &[Row], total: &Row, group: Group, paint: Paint) -> Table {
         }
         cells
     };
-    let mut i = 0;
-    while i < rows.len() {
-        let same = rows[i..].iter().take_while(|r| r.label == rows[i].label).count();
+    let collapsed: Vec<&str> = if group == Group::Model { collapsible(rows).into_iter().take(fold).collect() } else { Vec::new() };
+    let hidden = if group == Group::Model || fold == 0 { 0 } else { (fold + 1).min(rows.len()) };
+    let unit = match group {
+        Group::Day => "days",
+        Group::Week => "weeks",
+        Group::Month => "months",
+        Group::Block => "blocks",
+        _ => "projects",
+    };
+    // projects are sorted by water, so the smallest (last) fold; periods fold the oldest (first)
+    let (shown, folded) = if group == Group::Project { (0..rows.len() - hidden, rows.len() - hidden..rows.len()) } else { (hidden..rows.len(), 0..hidden) };
+    let folded_row = |label: &str| line(label, &format!("{} {unit}", folded.len()), &report::total(&rows[folded.clone()]), 1, String::new());
+    if hidden > 0 && group != Group::Project {
+        t.add_row(folded_row("earlier"));
+    }
+    let mut i = shown.start;
+    while i < shown.end {
+        let same = rows[i..shown.end].iter().take_while(|r| r.label == rows[i].label).count();
+        if collapsed.contains(&rows[i].label.as_str()) {
+            t.add_row(line(&rows[i].label, &format!("{same} models"), &report::total(&rows[i..i + same]), 0, String::new()));
+            i += same;
+            continue;
+        }
         for (j, r) in rows[i..i + same].iter().enumerate() {
             let detail = if r.local { format!("{} (local)", r.detail) } else { r.detail.clone() };
             t.add_row(line(if j == 0 { &r.label } else { "" }, &detail, r, 0, change(i + j)));
@@ -545,8 +622,42 @@ fn table(rows: &[Row], total: &Row, group: Group, paint: Paint) -> Table {
         }
         i += same;
     }
+    if hidden > 0 && group == Group::Project {
+        t.add_row(folded_row("others"));
+    }
     t.add_row(line("Total", "", total, 2, String::new()));
     t
+}
+
+/// Window (rows, columns) when stdout is a terminal.
+// shortcut: asks `stty size` on /dev/tty, so no fitting on Windows; upgrade to crossterm (already
+// pulled in by comfy-table) as a direct dependency if Windows users want it.
+fn terminal_size() -> Option<(usize, usize)> {
+    use std::io::IsTerminal;
+    if !std::io::stdout().is_terminal() {
+        return None;
+    }
+    let tty = std::fs::File::open("/dev/tty").ok()?;
+    let out = std::process::Command::new("stty").arg("size").stdin(tty).output().ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let mut nums = text.split_whitespace().map(|n| n.parse::<usize>().ok().filter(|&n| n > 0));
+    Some((nums.next()??, nums.next()??))
+}
+
+/// Screen lines `s` takes in a window `width` columns wide, ANSI styling ignored.
+fn screen_lines(s: &str, width: usize) -> usize {
+    let mut visible = 0usize;
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            // SGR ends at 'm'; a kitty image (APC, ESC _ ... ESC \\) ends at '\\'
+            let end = if chars.next() == Some('_') { '\\' } else { 'm' };
+            chars.by_ref().find(|&c| c == end);
+        } else {
+            visible += 1;
+        }
+    }
+    visible.div_ceil(width.max(1)).max(1)
 }
 
 /// `frac` of `width` cells drawn with eighth blocks; never empty for a non-zero share.
@@ -561,7 +672,8 @@ fn bar(frac: f64, width: usize) -> String {
 }
 
 /// Mid-estimate water per provider (model view) or per month, as horizontal bars.
-fn bars(rows: &[Row], group: Group, paint: Paint) {
+fn bars(rows: &[Row], group: Group, paint: Paint) -> Vec<String> {
+    let mut out = Vec::new();
     let colors = label_colors(rows);
     let mut sums: Vec<(&str, u8, f64)> = colors
         .iter()
@@ -576,7 +688,7 @@ fn bars(rows: &[Row], group: Group, paint: Paint) {
     let all: f64 = sums.iter().map(|s| s.2).sum();
     let max = sums.iter().map(|s| s.2).fold(0.0, f64::max);
     if max <= 0.0 {
-        return;
+        return out;
     }
     if group == Group::Project {
         sums.truncate(12); // already sorted by water; a long tail of tiny projects is noise
@@ -588,33 +700,59 @@ fn bars(rows: &[Row], group: Group, paint: Paint) {
         Group::Project => "Water per project (top 12)",
         _ => "Water per month",
     };
-    println!("  {} {}", paint.sgr("1", title), paint.sgr("2", "(mid estimate)"));
+    out.push(format!("  {} {}", paint.sgr("1", title), paint.sgr("2", "(mid estimate)")));
     for (label, color, litres) in sums {
         let share = litres / all * 100.0;
         let share = if share > 0.0 && share < 1.0 { "<1%".to_string() } else { format!("{share:.0}%") };
-        println!(
+        out.push(format!(
             "  {} {} {} {}",
             paint.fg(color, &format!("{label:<width$}")),
             paint.fg(color, &format!("{:<30}", bar(litres / max, 30))),
             paint.sgr("1", &format!("{:>8} L", amount(litres))),
             paint.sgr("2", &format!("{share:>4}")),
-        );
+        ));
     }
+    out
 }
 
-/// One block per active day, scaled to the busiest one.
-fn sparkline(rows: &[Row], title: &str, paint: Paint) {
-    const LEVELS: [char; 8] = ['\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
-    let max = rows.iter().map(|r| r.estimate.litres.mid).fold(0.0, f64::max);
-    let (Some(first), Some(last)) = (rows.first(), rows.last()) else { return };
+/// One bar per active day, scaled to the busiest one: pixels where the kitty graphics protocol
+/// works, else four rows of eighth blocks (32 steps), which any terminal can show.
+fn sparkline(rows: &[Row], title: &str, paint: Paint) -> Vec<String> {
+    let values: Vec<f64> = rows.iter().map(|r| r.estimate.litres.mid).collect();
+    let max = values.iter().copied().fold(0.0, f64::max);
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else { return Vec::new() };
     if max <= 0.0 {
-        return;
+        return Vec::new();
     }
+    let mut out = Vec::new();
     let peak = rows.iter().find(|r| r.estimate.litres.mid == max).map_or("", |r| r.label.as_str());
-    let line: String = rows.iter().map(|r| LEVELS[((r.estimate.litres.mid / max) * 7.0).round() as usize]).collect();
-    println!("  {} {}", paint.sgr("1", title), paint.sgr("2", "(mid estimate)"));
-    println!("  {}", paint.fg(45, &line));
-    println!("  {}", paint.sgr("2", &format!("{} \u{2192} {} \u{00B7} peak {} L on {peak}", first.label, last.label, amount(max))));
+    out.push(format!("  {} {}", paint.sgr("1", title), paint.sgr("2", "(mid estimate)")));
+    if paint.0 && kitty::enabled(|k| std::env::var(k).ok()) {
+        // the image stays put (C=1) and covers the four lines printed under it
+        out.push(format!("  {}", kitty::chart(&values, [0, 215, 255], rows.len().clamp(24, 80), 4)));
+        out.extend(std::iter::repeat_n(String::new(), 3));
+    } else {
+        for line in column_chart(&values, 4) {
+            out.push(format!("  {}", paint.fg(45, &line)));
+        }
+    }
+    out.push(format!("  {}", paint.sgr("2", &format!("{} \u{2192} {} \u{00B7} peak {} L on {peak}", first.label, last.label, amount(max)))));
+    out
+}
+
+/// Vertical bars `height` rows tall, top row first, one column per value. Non-zero values keep
+/// at least one eighth so they never vanish.
+fn column_chart(values: &[f64], height: usize) -> Vec<String> {
+    const EIGHTHS: [char; 8] = ['\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
+    let max = values.iter().copied().fold(0.0, f64::max);
+    let filled: Vec<usize> = values
+        .iter()
+        .map(|&v| if max > 0.0 && v > 0.0 { ((v / max) * (height * 8) as f64).round().max(1.0) as usize } else { 0 })
+        .collect();
+    (0..height)
+        .rev()
+        .map(|row| filled.iter().map(|&f| match f.saturating_sub(row * 8).min(8) { 0 => ' ', n => EIGHTHS[n - 1] }).collect())
+        .collect()
 }
 
 /// Where mid sits between low and high, on a log scale (the bounds are combined in log space).
@@ -674,6 +812,43 @@ mod tests {
         assert_eq!(bar(0.75, 2), "\u{2588}\u{258C}"); // 12 of 16 eighths
         assert_eq!(bar(1e-9, 30), "\u{258F}");
         assert_eq!(bar(0.0, 30), "");
+    }
+
+    fn rows(pairs: &[(&str, &str)]) -> Vec<Row> {
+        pairs.iter().map(|&(label, detail)| Row { label: label.into(), detail: detail.into(), ..Row::default() }).collect()
+    }
+
+    #[test]
+    fn folding_collapses_the_biggest_provider_first() {
+        let r = rows(&[("claude", "a"), ("claude", "b"), ("claude", "c"), ("codex", "x"), ("codex", "y"), ("grok", "z")]);
+        assert_eq!(foldable(&r, Group::Model), 2);
+        let t = table(&r, &report::total(&r), Group::Model, Paint(false), 1).to_string();
+        assert!(t.contains("3 models") && !t.contains(" a ") && t.contains(" x ") && t.contains(" z "));
+    }
+
+    #[test]
+    fn folding_merges_oldest_periods_and_smallest_projects() {
+        let r = rows(&[("d1", ""), ("d2", ""), ("d3", ""), ("d4", ""), ("d5", "")]);
+        assert_eq!(foldable(&r, Group::Day), 3);
+        let t = table(&r, &report::total(&r), Group::Day, Paint(false), 2).to_string();
+        assert!(t.contains("earlier") && t.contains("3 days") && !t.contains("d3") && t.contains("d4"));
+        let t = table(&r, &report::total(&r), Group::Project, Paint(false), 2).to_string();
+        assert!(t.contains("others") && t.contains("3 projects") && t.contains("d2") && !t.contains("d3"));
+    }
+
+    #[test]
+    fn screen_lines_ignore_styling_and_wrap() {
+        assert_eq!(screen_lines("\x1b[1;38;5;45mabcd\x1b[0m", 4), 1);
+        assert_eq!(screen_lines("abcde", 4), 2);
+        assert_eq!(screen_lines("", 4), 1);
+        assert_eq!(screen_lines("  \x1b_Ga=T;AAAA\x1b\\", 80), 1);
+    }
+
+    #[test]
+    fn column_chart_stacks_eighths_and_keeps_tiny_values() {
+        // 16 eighths over 2 rows: 8 -> full, 4 -> half (8 eighths), 0 -> blank, tiny -> one eighth
+        let lines = column_chart(&[8.0, 4.0, 0.0, 1e-9], 2);
+        assert_eq!(lines, ["\u{2588}   ", "\u{2588}\u{2588} \u{2581}"]);
     }
 
     #[test]

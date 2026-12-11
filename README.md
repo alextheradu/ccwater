@@ -27,6 +27,8 @@ options:
 
 reports also show CO₂e and compare the total to bottles, showers, cups of coffee and km driven.
 
+in kitty, ghostty and wezterm, `daily` and `blocks` draw a real bar chart with the kitty graphics protocol. `CCWATER_KITTY=1` forces it on in other terminals (ones without support, like apple terminal, print the raw image data instead), `CCWATER_KITTY=0` turns it off.
+
 ### claude code status line
 
 install ccwater first so it doesnt wait on npx, then add this to `~/.claude/settings.json`:
