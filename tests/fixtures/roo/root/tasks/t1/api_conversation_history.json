@@ -1,0 +1,5 @@
+[
+  {"role":"user","ts":1767225600000,"content":[{"type":"text","text":"fix it"},{"type":"text","text":"<environment_details>\n# Current Mode\n<slug>code</slug>\n<name>Code</name>\n<model>claude-sonnet-4-5</model>\n</environment_details>"}]},
+  {"role":"assistant","ts":1767225605000,"content":[{"type":"text","text":"<model>not-this-one</model>"}]},
+  {"role":"user","ts":1767226200000,"content":"<environment_details>\n<model>gpt-5</model>\n</environment_details>"}
+]

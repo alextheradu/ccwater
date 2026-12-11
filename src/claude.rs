@@ -20,15 +20,22 @@ pub fn roots(env: &Env) -> Vec<PathBuf> {
 
 /// Parse every `*.jsonl` under each root. Missing roots are skipped quietly.
 pub fn parse(roots: &[PathBuf]) -> Parsed {
-    let mut skipped = 0;
-    let mut responses = Vec::new();
-    for path in common::files(roots, |p| p.extension().is_some_and(|x| x == "jsonl")) {
+    let files = common::files(roots, |p| p.extension().is_some_and(|x| x == "jsonl"));
+    let per_file = common::par_map(&files, |path| {
+        let (mut responses, mut skipped) = (Vec::new(), 0);
         let file_session = path.to_string_lossy().into_owned();
-        skipped += common::read_lines(&path, |line| match parse_line(line, &file_session) {
+        skipped += common::read_lines(path, |line| match parse_line(line, &file_session) {
             Ok(Some(response)) => responses.push(response),
             Ok(None) => {}
             Err(()) => skipped += 1,
         });
+        (responses, skipped)
+    });
+    let mut skipped = 0;
+    let mut responses = Vec::new();
+    for (file_responses, file_skipped) in per_file {
+        responses.extend(file_responses);
+        skipped += file_skipped;
     }
 
     // Claude Code writes one line per content block and copies responses into resumed and
@@ -64,11 +71,25 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
         }
     }
 
+    // The agent's cwd follows it into subdirectories; the project is where the session started.
+    let mut started: HashMap<&str, (DateTime<Utc>, &str)> = HashMap::new();
+    for r in &responses {
+        if let Some(cwd) = &r.event.project {
+            let first = started.entry(&r.session).or_insert((r.event.timestamp, cwd));
+            if r.event.timestamp < first.0 {
+                *first = (r.event.timestamp, cwd);
+            }
+        }
+    }
+    let started: HashMap<String, String> = started.into_iter().map(|(s, (_, cwd))| (s.to_string(), cwd.to_string())).collect();
     let events = responses
         .into_iter()
         .zip(keep)
         .filter(|(_, keep)| *keep)
-        .flat_map(|(r, _)| std::iter::once(r.event).chain(r.advisors))
+        .flat_map(|(r, _)| {
+            let project = started.get(&r.session).cloned();
+            std::iter::once(r.event).chain(r.advisors).map(move |e| UsageEvent { project: project.clone(), ..e })
+        })
         .collect();
     Parsed { events, skipped }
 }
@@ -105,6 +126,7 @@ struct AssistantLine {
     session_id: Option<String>,
     #[serde(rename = "isSidechain")]
     is_sidechain: Option<bool>,
+    cwd: Option<String>,
     message: Message,
 }
 
@@ -114,6 +136,7 @@ struct AssistantLine {
 struct ProgressLine {
     #[serde(rename = "sessionId")]
     session_id: Option<String>,
+    cwd: Option<String>,
     data: ProgressData,
 }
 
@@ -186,12 +209,13 @@ fn parse_line(line: &str, file_session: &str) -> Result<Option<Response>, ()> {
         Some("assistant") => serde_json::from_str(line).map_err(drop)?,
         // Most progress records are tool output, not usage: not matching is not an error.
         Some("progress") => match serde_json::from_str::<ProgressLine>(line) {
-            Ok(p) => AssistantLine { session_id: p.data.message.session_id.or(p.session_id), ..p.data.message },
+            Ok(p) => AssistantLine { session_id: p.data.message.session_id.or(p.session_id), cwd: p.data.message.cwd.or(p.cwd), ..p.data.message },
             Err(_) => return Ok(None),
         },
         _ => return Ok(None),
     };
-    let AssistantLine { timestamp, request_id, session_id, is_sidechain, message } = assistant;
+    let AssistantLine { timestamp, request_id, session_id, is_sidechain, cwd, message } = assistant;
+    let project = cwd.filter(|c| !c.trim().is_empty());
     if message.model == "<synthetic>" {
         return Ok(None); // client-side error placeholder, no API call behind it
     }
@@ -212,12 +236,12 @@ fn parse_line(line: &str, file_session: &str) -> Result<Option<Response>, ()> {
         .filter_map(|(n, it)| {
             let model = it.model.filter(|m| !m.is_empty())?;
             let advisor_key = key.as_ref().map(|k| format!("{k}:advisor:{n}"));
-            Some(it.tokens.into_event(model, timestamp, advisor_key))
+            Some(UsageEvent { project: project.clone(), ..it.tokens.into_event(model, timestamp, advisor_key) })
         })
         .collect();
     let region = message.usage.inference_geo.filter(|g| !g.is_empty() && !g.eq_ignore_ascii_case("global"));
     Ok(Some(Response {
-        event: UsageEvent { region, ..message.usage.tokens.into_event(message.model, timestamp, key) },
+        event: UsageEvent { region, project, ..message.usage.tokens.into_event(message.model, timestamp, key) },
         advisors,
         sidechain: is_sidechain.unwrap_or(false),
         session,
@@ -263,6 +287,16 @@ mod tests {
         let p = fixture();
         assert_eq!(find(&p, "msg_2:req_2")[0].region.as_deref(), Some("us"));
         assert_eq!(find(&p, "msg_1:req_1")[0].region, None);
+    }
+
+    #[test]
+    fn the_sessions_first_cwd_becomes_the_project_of_every_response_in_it() {
+        let p = fixture();
+        assert_eq!(find(&p, "msg_1:req_1")[0].project.as_deref(), Some("/Users/me/proj"));
+        // msg_2 was made later from a subdirectory of the same session
+        assert_eq!(find(&p, "msg_2:req_2")[0].project.as_deref(), Some("/Users/me/proj"));
+        // sessions that never log a cwd have no project
+        assert!(p.events.iter().any(|e| e.project.is_none()));
     }
 
     #[test]

@@ -21,7 +21,8 @@ struct UsageEvent { provider, model: String, timestamp: DateTime<Utc>,
   cache_read: u64, cache_write: u64, reasoning: u64,
   dedupe_key: Option<String> /* provider-scoped; consumed by usage::dedupe */,
   local: bool /* ran on the user's machine: zero datacenter water */,
-  region: Option<String> /* real region named by the log, matched to water.toml presets */ }
+  region: Option<String> /* real region named by the log, matched to water.toml presets */,
+  project: Option<String> /* working directory the session started in, when logged */ }
 ```
 
 Dedupe rules that are not first-wins (larger copy wins, merges, replay removal) stay inside
@@ -83,7 +84,8 @@ or below the fork boundary. `claude-agent` rows linked to a Claude Code session 
 (`ANTIGRAVITY_DATA_DIR`); usage is protobuf inside SQLite columns. The standalone `.pb` files
 look encrypted and are not read by ccusage or ccwater.
 
-Formats of the other 13 sources are documented at the top of each module.
+Formats of the other 16 sources (including Roo Code, Continue and Zed, which ccusage lacks)
+are documented at the top of each module.
 
 ## Water math
 
@@ -93,7 +95,8 @@ Jegham et al.). Mid uses every mid value; low / high move each coefficient alone
 and add the log deviations in quadrature (independent factors, PUE crossed by direction).
 Energy from tokens: Wh per million output tokens per tier, times shared ratios for input,
 cache-read and cache-write tokens; model → tier and model → operator rules, operator → fleet
-region preset. `--region` overrides; a real
+region preset. CO2e = the same energy × the region's grid `carbon` (g/kWh), its own uncertain
+factor. `[[comparisons]]` in water.toml give the "about the same as" line. `--region` overrides; a real
 `region` on the event comes next. Every number in `water.toml` cites its source in a comment.
 
 ## Phases

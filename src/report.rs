@@ -3,14 +3,42 @@
 use crate::pricing::Prices;
 use crate::usage::{Totals, UsageEvent};
 use crate::water::{self, Estimate};
-use chrono::TimeZone;
+use chrono::{DateTime, Datelike, DurationRound, TimeDelta, TimeZone, Utc};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Group {
     Model,
     Day,
+    /// Weeks starting on Monday, labelled by that Monday.
+    Week,
     Month,
+    /// Five-hour windows of activity, as in ccusage's `blocks`.
+    Block,
+    /// The project (working directory) a log names.
+    Project,
+}
+
+/// Length of one activity block.
+const BLOCK: TimeDelta = TimeDelta::hours(5);
+
+/// Start of the block each event falls in, by index. A block starts at the hour of its first
+/// event and ends five hours later; a later event, or one after a five-hour gap, starts the next.
+fn block_starts(events: &[UsageEvent]) -> Vec<DateTime<Utc>> {
+    let mut order: Vec<usize> = (0..events.len()).collect();
+    order.sort_by_key(|&i| events[i].timestamp);
+    let mut starts = vec![DateTime::UNIX_EPOCH; events.len()];
+    let mut current: Option<(DateTime<Utc>, DateTime<Utc>)> = None; // (start, last event)
+    for i in order {
+        let at = events[i].timestamp;
+        let start = match current {
+            Some((start, last)) if at < start + BLOCK && at - last < BLOCK => start,
+            _ => at.duration_trunc(TimeDelta::hours(1)).unwrap_or(at),
+        };
+        current = Some((start, at));
+        starts[i] = start;
+    }
+    starts
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -62,26 +90,39 @@ pub fn aggregate<Tz: TimeZone>(
 where
     Tz::Offset: std::fmt::Display,
 {
+    let blocks = if group == Group::Block { block_starts(events) } else { Vec::new() };
     let mut rows: BTreeMap<(String, String, bool), (Row, BTreeSet<&str>)> = BTreeMap::new();
-    for e in events {
+    for (i, e) in events.iter().enumerate() {
         let local_time = e.timestamp.with_timezone(tz);
+        let period = |label: String| (label, String::new(), false);
         let key = match group {
             Group::Model => (e.provider.to_string(), e.model.clone(), e.local),
-            Group::Day => (local_time.format("%Y-%m-%d").to_string(), String::new(), false),
-            Group::Month => (local_time.format("%Y-%m").to_string(), String::new(), false),
+            Group::Day => period(local_time.format("%Y-%m-%d").to_string()),
+            Group::Week => {
+                let monday = local_time.date_naive() - TimeDelta::days(local_time.weekday().num_days_from_monday().into());
+                period(monday.format("%Y-%m-%d").to_string())
+            }
+            Group::Month => period(local_time.format("%Y-%m").to_string()),
+            Group::Block => period(blocks[i].with_timezone(tz).format("%Y-%m-%d %H:%M").to_string()),
+            Group::Project => period(e.project.clone().unwrap_or_else(|| "(unknown)".into())),
         };
         let (row, providers) = rows.entry(key).or_default();
         row.add(e, prices.cost(e), cfg.estimate(e, region));
         providers.insert(e.provider);
     }
-    rows.into_iter()
+    let mut rows: Vec<Row> = rows
+        .into_iter()
         .map(|((label, detail, local), (row, providers))| Row {
             detail: if group == Group::Model { detail } else { providers.into_iter().collect::<Vec<_>>().join(", ") },
             label,
             local,
             ..row
         })
-        .collect()
+        .collect();
+    if group == Group::Project {
+        rows.sort_by(|a, b| b.estimate.litres.mid.total_cmp(&a.estimate.litres.mid));
+    }
+    rows
 }
 
 /// Sum of rows.
@@ -142,6 +183,7 @@ label = "R"
 pue     = { low = 1.0, mid = 1.0, high = 1.0 }
 wue     = { low = 1.0, mid = 1.0, high = 1.0 }
 offsite = { low = 0.0, mid = 0.0, high = 0.0 }
+carbon  = { low = 500.0, mid = 500.0, high = 500.0 }
 "#;
 
     fn ev(provider: &'static str, model: &str, day: &str, output: u64) -> UsageEvent {
@@ -183,6 +225,34 @@ offsite = { low = 0.0, mid = 0.0, high = 0.0 }
         let months = run(&events, Group::Month);
         let m: Vec<_> = months.iter().map(|r| (r.label.as_str(), r.totals.events)).collect();
         assert_eq!(m, [("2026-01", 2), ("2026-02", 1)]);
+    }
+
+    #[test]
+    fn weeks_start_on_monday() {
+        // 2026-12-06 is a Sunday, 2026-12-07 a Monday
+        let events = [ev("a", "m1", "2026-12-06", 1), ev("a", "m1", "2026-12-07", 1), ev("a", "m1", "2026-12-13", 1)];
+        let weeks: Vec<_> = run(&events, Group::Week).iter().map(|r| (r.label.clone(), r.totals.events)).collect();
+        assert_eq!(weeks, [("2026-11-30".to_string(), 1), ("2026-12-07".to_string(), 2)]);
+    }
+
+    #[test]
+    fn blocks_start_on_the_hour_and_end_after_five_hours_or_a_five_hour_gap() {
+        let at = |t: &str| UsageEvent::new("a", "m1", format!("2026-12-10T{t}:00Z").parse().unwrap());
+        // 09:40 opens 09:00-14:00; 13:59 joins; 14:10 is past the end; 19:20 follows a 5h+ gap
+        let events = [at("13:59"), at("09:40"), at("14:10"), at("19:20"), at("19:30")];
+        let blocks: Vec<_> = run(&events, Group::Block).iter().map(|r| (r.label.clone(), r.totals.events)).collect();
+        assert_eq!(
+            blocks,
+            [("2026-12-10 09:00".to_string(), 2), ("2026-12-10 14:00".to_string(), 1), ("2026-12-10 19:00".to_string(), 2)]
+        );
+    }
+
+    #[test]
+    fn projects_group_by_logged_project_and_sort_by_water() {
+        let in_project = |p: Option<&str>, output| UsageEvent { project: p.map(Into::into), ..ev("a", "m1", "2026-01-01", output) };
+        let events = [in_project(Some("/small"), 1), in_project(None, 2), in_project(Some("/big"), 500), in_project(Some("/big"), 500)];
+        let rows: Vec<_> = run(&events, Group::Project).iter().map(|r| (r.label.clone(), r.totals.events)).collect();
+        assert_eq!(rows, [("/big".to_string(), 2), ("(unknown)".to_string(), 1), ("/small".to_string(), 1)]);
     }
 
     #[test]

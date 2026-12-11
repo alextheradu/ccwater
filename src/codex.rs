@@ -33,7 +33,17 @@ pub fn roots(env: &Env) -> Vec<PathBuf> {
 // Codex home.
 pub fn parse(roots: &[PathBuf]) -> Parsed {
     let mut parsed = Parsed::default();
-    let rollouts: Vec<Rollout> = rollout_files(roots).iter().map(|path| Rollout::read(path, &mut parsed.skipped)).collect();
+    let read = |path: &Path| {
+        let mut skipped = 0;
+        (Rollout::read(path, &mut skipped), skipped)
+    };
+    let rollouts: Vec<Rollout> = common::par_map(&rollout_files(roots), read)
+        .into_iter()
+        .map(|(rollout, skipped)| {
+            parsed.skipped += skipped;
+            rollout
+        })
+        .collect();
     let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
     for (index, rollout) in rollouts.iter().enumerate() {
         if let Some(id) = &rollout.id {
@@ -51,7 +61,7 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
         let parent = parent.and_then(|&other| rollouts.get(other)); // a missing parent filters nothing
         let mut in_rollout: HashMap<String, (u32, u32)> = HashMap::new();
         for event in rollout.own_events(parent) {
-            let mut out = event.usage_event(rollout.local);
+            let mut out = UsageEvent { project: rollout.cwd.clone(), ..event.usage_event(rollout.local) };
             if let Some(id) = &event.response_id {
                 out.dedupe_key = Some(format!("response:{id}"));
                 requests.push((out, None));
@@ -172,6 +182,7 @@ struct Payload {
     history_base: Lossy<Value>,
     source: Lossy<Value>,
     model_provider: Lossy<String>,
+    cwd: Lossy<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -303,6 +314,8 @@ struct Rollout {
     /// A spawned subagent, which inherits no `token_usage_record` lines, unlike a user fork.
     spawned: bool,
     local: bool,
+    /// Working directory the session started in.
+    cwd: Option<String>,
     events: Vec<Event>,
     // Where a fork's thread markers put its boundary, as positions in `events`: the first
     // marker naming the fork itself, the first naming another thread before that, and the
@@ -373,6 +386,7 @@ impl Rollout {
         let spawn_parent = || meta.source.0.as_ref()?.pointer("/subagent/thread_spawn/parent_thread_id")?.as_str();
         let spawn_parent = spawn_parent().map(str::trim).filter(|id| !id.is_empty());
         self.id = text(&meta.id).map(str::to_string);
+        self.cwd = text(&meta.cwd).map(str::to_string);
         self.forked_at = at;
         self.spawned = spawn_parent.is_some();
         let provider = text(&meta.model_provider).unwrap_or("").to_ascii_lowercase();
@@ -578,6 +592,13 @@ mod tests {
             true => fs::write(path, zstd::stream::encode_all(body.as_bytes(), 3).unwrap()).unwrap(),
             false => fs::write(path, body).unwrap(),
         }
+    }
+
+    #[test]
+    fn the_session_cwd_becomes_the_project() {
+        let events = parse(&home("fork")).events;
+        assert!(events.iter().any(|e| e.model == "gpt-test-a"));
+        assert!(events.iter().filter(|e| e.model == "gpt-test-a").all(|e| e.project.as_deref() == Some("/work/demo")));
     }
 
     #[test]

@@ -21,7 +21,9 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
         let summary = std::fs::read_to_string(path.with_file_name("summary.json")).ok();
         let summary: Value = summary.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
         let dir = path.parent().and_then(Path::file_name).map(|n| n.to_string_lossy());
+        let project = path.parent().and_then(Path::parent).and_then(Path::file_name).and_then(|n| percent_decode(&n.to_string_lossy()));
         let session = Session {
+            project: project.as_deref(),
             file: &path.to_string_lossy(),
             id: text(&summary["info"], "id").or(dir.as_deref()).unwrap_or("unknown"),
             model: text(&summary, "current_model_id").unwrap_or("unknown"),
@@ -42,10 +44,34 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
 }
 
 struct Session<'a> {
+    /// The working directory, percent-encoded as the session's parent directory name.
+    project: Option<&'a str>,
     file: &'a str,
     id: &'a str,
     /// For turns that log totals without a per-model breakdown.
     model: &'a str,
+}
+
+/// `%2FUsers%2Fme` -> `/Users/me`. None unless the result is an absolute path: other directory
+/// names are not working directories.
+fn percent_decode(name: &str) -> Option<String> {
+    let bytes = name.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = bytes.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+        match (bytes[i], hex) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (byte, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).ok().filter(|p| p.starts_with('/') || p.get(1..3) == Some(":\\"))
 }
 
 /// Trimmed string field, None when missing, not a string or blank.
@@ -104,6 +130,7 @@ fn turn(v: &Value, session: &Session) -> Result<Vec<UsageEvent>, ()> {
             cache_write,
             reasoning: reasoning.min(output),
             dedupe_key: Some(dedupe_key),
+            project: session.project.map(str::to_string),
             ..UsageEvent::new(PROVIDER, model, timestamp)
         });
     }
@@ -145,6 +172,20 @@ mod tests {
         assert_eq!(counts(build), (30, 5, 20, 0, 0));
         assert_eq!(counts(fast), (40, 4, 0, 0, 0));
         assert_eq!(fast.timestamp.to_rfc3339(), "2025-06-15T15:08:20+00:00");
+    }
+
+    #[test]
+    fn the_session_directory_names_the_project() {
+        let p = parsed();
+        assert!(!p.events.is_empty() && p.events.iter().all(|e| e.project.as_deref() == Some("/tmp/proj")));
+    }
+
+    #[test]
+    fn percent_encoded_session_directories_decode_to_absolute_paths_only() {
+        assert_eq!(percent_decode("%2FUsers%2Fme%2FHack%20Club").as_deref(), Some("/Users/me/Hack Club"));
+        assert_eq!(percent_decode("C%3A%5Cwork").as_deref(), Some("C:\\work"));
+        assert_eq!(percent_decode("sessions"), None);
+        assert_eq!(percent_decode("%2Fbad%2"), Some("/bad%2".into()));
     }
 
     #[test]

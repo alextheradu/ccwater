@@ -10,18 +10,26 @@ use std::path::{Path, PathBuf};
 
 pub const PROVIDER: &str = "cline";
 
-const EXTENSION_STORAGE: &str = "User/globalStorage/saoudrizwan.claude-dev";
+const EXTENSION: &str = "saoudrizwan.claude-dev";
 const EDITORS: [&str; 5] = ["Code", "Code - Insiders", "Cursor", "Windsurf", "VSCodium"];
 
-/// Data roots: `~/.cline` plus the extension's storage for every editor, in the macOS, Linux
-/// and Windows locations whatever the platform (missing ones are skipped when parsing).
-/// CLINE_DATA_DIR (comma-separated) replaces the whole list.
+/// Data roots: `~/.cline` plus the extension's storage for every editor. CLINE_DATA_DIR
+/// (comma-separated) replaces the whole list.
 pub fn roots(env: &Env) -> Vec<PathBuf> {
     if let Some(dirs) = env.list("CLINE_DATA_DIR").filter(|dirs| !dirs.is_empty()) {
         return dirs;
     }
     let mut roots = env.home_dirs(&[".cline"]);
-    let storage = |base: &Path, editor: &str| base.join(editor).join(EXTENSION_STORAGE);
+    roots.extend(extension_storage(env, EXTENSION));
+    roots
+}
+
+/// A VS Code extension's `globalStorage` directory for every VS Code-family editor, in the
+/// macOS, Linux and Windows locations whatever the platform (missing ones are skipped when
+/// parsing).
+pub fn extension_storage(env: &Env, extension: &str) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let storage = |base: &Path, editor: &str| base.join(editor).join("User/globalStorage").join(extension);
     if let Some(home) = &env.home {
         let mac = home.join("Library/Application Support");
         let linux = env.var("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);

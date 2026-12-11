@@ -20,6 +20,8 @@ pub struct UsageEvent {
     /// Datacenter region when the log names a real one (never "global"); matched against
     /// the region presets in water.toml.
     pub region: Option<String>,
+    /// Working directory or project the request was made from, when the log names one.
+    pub project: Option<String>,
 }
 
 impl UsageEvent {
@@ -38,6 +40,7 @@ impl UsageEvent {
             dedupe_key: None,
             local: false,
             region: None,
+            project: None,
         }
     }
 }

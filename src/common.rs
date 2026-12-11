@@ -75,6 +75,31 @@ pub fn files(roots: &[PathBuf], keep: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
     found
 }
 
+/// `f` applied to every path on all cores, results in input order (dedupe is order-sensitive).
+/// Big log trees are bound by disk waits, so overlapping reads matters more than CPU.
+pub fn par_map<T: Send>(paths: &[PathBuf], f: impl Fn(&Path) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(paths.len());
+    let next = AtomicUsize::new(0);
+    let mut out: Vec<(usize, T)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = paths.get(i) else { break };
+                        mine.push((i, f(path)));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect()
+    });
+    out.sort_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, t)| t).collect()
+}
+
 /// Call `f` for each line of a text file; `.zst` / `.zstd` files are decompressed on the fly.
 /// Returns how many read failures cut the file short (0 or 1): add it to `Parsed::skipped`.
 pub fn read_lines(path: &Path, mut f: impl FnMut(&str)) -> usize {
@@ -207,6 +232,14 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn par_map_keeps_input_order() {
+        let paths: Vec<PathBuf> = (0..500).map(|i| PathBuf::from(i.to_string())).collect();
+        let out = par_map(&paths, |p| p.to_str().unwrap().parse::<usize>().unwrap());
+        assert_eq!(out, (0..500).collect::<Vec<_>>());
+        assert!(par_map(&[], |_| 0).is_empty());
     }
 
     #[test]

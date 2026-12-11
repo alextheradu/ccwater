@@ -1,0 +1,8 @@
+[
+  {"ts":1767225600500,"type":"say","say":"text","text":"fix it"},
+  {"ts":1767225601000,"type":"say","say":"api_req_started","text":"{\"apiProtocol\":\"anthropic\",\"tokensIn\":1300,\"tokensOut\":50,\"cacheWrites\":200,\"cacheReads\":1000,\"cost\":0.01}"},
+  {"ts":1767226201000,"type":"say","say":"api_req_started","text":"{\"apiProtocol\":\"openai\",\"tokensIn\":500,\"tokensOut\":20,\"cacheReads\":300}"},
+  {"ts":1767226202000,"type":"say","say":"api_req_started","partial":true,"text":"{\"apiProtocol\":\"openai\",\"tokensIn\":9,\"tokensOut\":9}"},
+  {"ts":1767226203000,"type":"say","say":"api_req_started","text":"{\"apiProtocol\":\"anthropic\"}"},
+  {"type":"say","say":"api_req_started","text":"{\"apiProtocol\":\"anthropic\",\"tokensIn\":5,\"tokensOut\":5}"}
+]

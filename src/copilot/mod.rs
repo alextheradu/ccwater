@@ -33,6 +33,7 @@ pub fn roots(env: &Env) -> Vec<PathBuf> {
 pub fn parse(roots: &[PathBuf]) -> Parsed {
     let mut skipped = 0;
     let (mut snapshots, mut receipts) = (Vec::new(), Vec::new());
+    let mut cwds: HashMap<String, String> = HashMap::new();
     for root in roots {
         let Ok(dir) = std::fs::read_dir(root.join("session-state")) else { continue };
         let mut sessions: Vec<PathBuf> = dir.filter_map(Result::ok).map(|entry| entry.path()).collect();
@@ -42,6 +43,9 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
             let id = session.file_name().and_then(|name| name.to_str()).unwrap_or_default();
             if !id.is_empty() && file.is_file() {
                 skipped += read_session(&file, id, &mut snapshots, &mut receipts);
+                if let Some(cwd) = start_cwd(&file) {
+                    cwds.insert(id.to_string(), cwd);
+                }
             }
         }
     }
@@ -69,6 +73,7 @@ pub fn parse(roots: &[PathBuf]) -> Parsed {
                 cache_read: e.cache_read,
                 cache_write: e.cache_write,
                 reasoning: e.reasoning,
+                project: cwds.get(&e.session).cloned(),
                 ..UsageEvent::new(PROVIDER, e.model, common::from_ms(e.ts)?)
             })
         })
@@ -163,6 +168,17 @@ fn session_entry(session: &str, model: String, ts: i64, usage: &Value, requests:
         requests,
         ..Entry::default()
     }
+}
+
+/// The working directory a session started in: `data.context.cwd` of its first line, the
+/// `session.start` event.
+fn start_cwd(path: &Path) -> Option<String> {
+    use std::io::BufRead;
+    let mut first = String::new();
+    std::io::BufReader::new(std::fs::File::open(path).ok()?).read_line(&mut first).ok()?;
+    let event: Value = serde_json::from_str(&first).ok()?;
+    (event.get("type")?.as_str()? == "session.start").then_some(())?;
+    text(event.pointer("/data/context/cwd")).map(str::to_string)
 }
 
 fn read_session(path: &Path, session: &str, snapshots: &mut Vec<Entry>, receipts: &mut Vec<Receipt>) -> usize {
@@ -437,6 +453,13 @@ mod tests {
 
     const DAY5_10H: u64 = 1_772_704_800; // 2026-03-05T10:00:00Z
     const HOUR: u64 = 3600;
+
+    #[test]
+    fn the_session_start_cwd_becomes_the_project_of_that_sessions_usage() {
+        let p = home();
+        assert!(p.events.iter().any(|e| e.project.as_deref() == Some("/work/receipts")));
+        assert!(p.events.iter().any(|e| e.project.is_none()));
+    }
 
     #[test]
     fn shutdown_snapshots_become_intervals_with_uncached_input_and_stripped_model_suffix() {

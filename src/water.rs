@@ -79,6 +79,17 @@ pub struct Region {
     pub wue: Range,
     /// Water consumed generating electricity, L per kWh delivered.
     pub offsite: Range,
+    /// Grid carbon intensity, g CO2e per kWh (location-based).
+    pub carbon: Range,
+}
+
+/// Something familiar to compare a total with: litres of water or kg of CO2e per unit.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Comparison {
+    pub label: String,
+    pub litres: Option<f64>,
+    pub co2_kg: Option<f64>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -98,12 +109,15 @@ pub struct Config {
     pub models: Vec<ModelRule>,
     pub operators: BTreeMap<String, Operator>,
     pub regions: BTreeMap<String, Region>,
+    #[serde(default)]
+    pub comparisons: Vec<Comparison>,
 }
 
 #[derive(serde::Serialize, Clone, Copy, Debug, Default, PartialEq)]
 pub struct Estimate {
     pub kwh: Range,
     pub litres: Range,
+    pub co2_kg: Range,
 }
 
 // shortcut: summing events adds lows and highs as if every event's errors were fully correlated:
@@ -112,6 +126,7 @@ impl AddAssign for Estimate {
     fn add_assign(&mut self, o: Estimate) {
         self.kwh += o.kwh;
         self.litres += o.litres;
+        self.co2_kg += o.co2_kg;
     }
 }
 
@@ -153,10 +168,13 @@ impl Config {
             return Err(format!("water.toml: regions.{name} needs wue.mid + offsite.mid > 0"));
         }
         let regions = c.regions.iter().flat_map(|(n, r)| {
-            [("pue", r.pue), ("wue", r.wue), ("offsite", r.offsite)].map(|(k, v)| (format!("regions.{n}.{k}"), v))
+            [("pue", r.pue), ("wue", r.wue), ("offsite", r.offsite), ("carbon", r.carbon)].map(|(k, v)| (format!("regions.{n}.{k}"), v))
         });
         if let Some(name) = c.regions.iter().find(|(_, r)| r.pue.low < 1.0).map(|(n, _)| n) {
             return Err(format!("water.toml: regions.{name}.pue must be at least 1"));
+        }
+        if let Some(c) = c.comparisons.iter().find(|c| !matches!((c.litres, c.co2_kg), (Some(x), None) | (None, Some(x)) if x > 0.0)) {
+            return Err(format!("water.toml: comparison \"{}\" needs exactly one of litres or co2_kg, above 0", c.label));
         }
         for (name, r) in energy.into_iter().chain(regions) {
             if !(0.0 <= r.low && r.low <= r.mid && r.mid <= r.high) {
@@ -198,17 +216,17 @@ impl Config {
         }
         let tier = &self.tiers[self.classify(&event.model).0];
         let r = &self.regions[self.region_for(event, region_override)];
-        let factors = [tier.output, self.input_per_output, self.cache_read_per_input, self.cache_write_per_input, r.wue, r.pue, r.offsite];
+        let factors = [tier.output, self.input_per_output, self.cache_read_per_input, self.cache_write_per_input, r.wue, r.pue, r.offsite, r.carbon];
         let mtok = |n: u64| n as f64 / 1e6;
-        // [kWh, litres] with every factor at one chosen value.
-        let point = |[output, input, read, write, wue, pue, offsite]: [f64; 7]| {
+        // [kWh, litres, kg CO2e] with every factor at one chosen value.
+        let point = |[output, input, read, write, wue, pue, offsite, carbon]: [f64; 8]| {
             let kwh = output * (mtok(event.output) + input * (mtok(event.input) + read * mtok(event.cache_read) + write * mtok(event.cache_write))) * 1e-3;
-            [kwh, kwh * (wue / pue + offsite)]
+            [kwh, kwh * (wue / pue + offsite), kwh * carbon * 1e-3]
         };
         let mid = factors.map(|f| f.mid);
         let at_mid = point(mid);
         // Per output: summed squared log deviations below and above mid.
-        let mut spread = [[0.0f64; 2]; 2];
+        let mut spread = [[0.0f64; 2]; 3];
         for (i, f) in factors.iter().enumerate() {
             for bound in [f.low, f.high] {
                 let mut v = mid;
@@ -222,7 +240,7 @@ impl Config {
             }
         }
         let range = |m: f64, [down, up]: [f64; 2]| Range { low: m * (-down.sqrt()).exp(), mid: m, high: m * up.sqrt().exp() };
-        Estimate { kwh: range(at_mid[0], spread[0]), litres: range(at_mid[1], spread[1]) }
+        Estimate { kwh: range(at_mid[0], spread[0]), litres: range(at_mid[1], spread[1]), co2_kg: range(at_mid[2], spread[2]) }
     }
 }
 
@@ -267,18 +285,21 @@ label = "Fleet A"
 pue     = { low = 1.0, mid = 1.0, high = 1.0 }
 wue     = { low = 0.1, mid = 0.2, high = 0.4 }
 offsite = { low = 1.0, mid = 2.0, high = 4.0 }
+carbon  = { low = 100.0, mid = 200.0, high = 400.0 }
 
 [regions.global]
 label = "Global"
 pue     = { low = 1.1, mid = 1.2, high = 1.5 }
 wue     = { low = 0.5, mid = 1.0, high = 2.0 }
 offsite = { low = 1.0, mid = 3.0, high = 5.0 }
+carbon  = { low = 400.0, mid = 500.0, high = 600.0 }
 
 [regions.us]
 label = "United States"
 pue     = { low = 1.0, mid = 1.0, high = 1.0 }
 wue     = { low = 1.0, mid = 1.0, high = 1.0 }
 offsite = { low = 0.0, mid = 0.0, high = 0.0 }
+carbon  = { low = 0.0, mid = 0.0, high = 0.0 }
 "#;
 
     fn cfg() -> Config {
@@ -323,6 +344,23 @@ offsite = { low = 0.0, mid = 0.0, high = 0.0 }
         // energy halves / doubles; WUE 0.1 / 0.4 and off-site 1 / 4 move 2.2 to 2.1, 2.4, 1.2, 4.2
         let want = combined(2.2, &[0.5, 2.1 / 2.2, 1.2 / 2.2], &[2.0, 2.4 / 2.2, 4.2 / 2.2]);
         assert!(close(e.litres, want), "{:?}", e.litres);
+    }
+
+    #[test]
+    fn co2_is_energy_times_grid_intensity_and_ignores_water_factors() {
+        // 1 kWh mid in fleet-a at 200 g/kWh = 0.2 kg; energy and carbon each halve / double
+        let e = cfg().estimate(&ev("claude-haiku", 0, 500_000, 0, 0), None);
+        assert!(close(e.co2_kg, combined(0.2, &[0.5, 0.5], &[2.0, 2.0])), "{:?}", e.co2_kg);
+    }
+
+    #[test]
+    fn comparisons_need_exactly_one_positive_unit() {
+        let with = |c: &str| Config::parse(&format!("{TEST}\n[[comparisons]]\nlabel = \"x\"\n{c}\n"));
+        assert_eq!(with("litres = 2.0").unwrap().comparisons[0].litres, Some(2.0));
+        assert!(with("co2_kg = 0.4").is_ok());
+        assert!(with("litres = 2.0\nco2_kg = 0.4").unwrap_err().contains("\"x\""));
+        assert!(with("litres = 0.0").is_err());
+        assert!(with("").is_err());
     }
 
     #[test]
