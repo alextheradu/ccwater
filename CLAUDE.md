@@ -18,7 +18,8 @@ rendering in `main.rs`. ccusage's adapters are the reference for every format
 ```rust
 struct UsageEvent { provider, model: String, timestamp: DateTime<Utc>,
   input: u64 /* UNCACHED only */, output: u64 /* includes reasoning */,
-  cache_read: u64, cache_write: u64, reasoning: u64,
+  cache_read: u64, cache_write: u64, cache_write_1h: u64 /* part of cache_write, priced higher */,
+  reasoning: u64,
   dedupe_key: Option<String> /* provider-scoped; consumed by usage::dedupe */,
   local: bool /* ran on the user's machine: zero datacenter water */,
   region: Option<String> /* real region named by the log, matched to water.toml presets */,
@@ -52,7 +53,8 @@ the provider's `parse` and leave `dedupe_key` as None.
 `message.model`, `message.id`, top-level `requestId` and `timestamp`. `message.usage` has
 `input_tokens` (already uncached), `output_tokens`, `cache_read_input_tokens`,
 `cache_creation_input_tokens`, `output_tokens_details.thinking_tokens` (the object can be
-null). `usage.iterations[]` repeats the top-level totals: use top-level only. Dedupe by
+null). `cache_creation.ephemeral_1h_input_tokens` is the 1-hour part of the cache writes, priced at
+LiteLLM's `cache_creation_input_token_cost_above_1hr` (kept in the bundled snapshot). `usage.iterations[]` repeats the top-level totals: use top-level only. Dedupe by
 `message.id` + `requestId`; among copies keep the main-thread one, then the largest. A
 sidechain file can replay a parent message under a new requestId: same session + message id
 with any `isSidechain: true` copy keeps the parent copy only. `usage.iterations[]` entries with

@@ -16,6 +16,7 @@ pub struct Price {
     output_cost_per_token: Option<f64>,
     cache_read_input_token_cost: Option<f64>,
     cache_creation_input_token_cost: Option<f64>,
+    cache_creation_input_token_cost_above_1hr: Option<f64>,
 }
 
 pub struct Prices {
@@ -87,11 +88,14 @@ impl Prices {
         let p = &self.exact[self.lookup(&e.model)?];
         let input = p.input_cost_per_token.unwrap_or(0.0);
         let rate = |r: Option<f64>| r.unwrap_or(input);
+        let write = rate(p.cache_creation_input_token_cost);
+        let one_hour = e.cache_write_1h.min(e.cache_write);
         Some(
             e.input as f64 * input
                 + e.output as f64 * p.output_cost_per_token.unwrap_or(0.0)
                 + e.cache_read as f64 * rate(p.cache_read_input_token_cost)
-                + e.cache_write as f64 * rate(p.cache_creation_input_token_cost),
+                + (e.cache_write - one_hour) as f64 * write
+                + one_hour as f64 * p.cache_creation_input_token_cost_above_1hr.unwrap_or(write),
         )
     }
 }
@@ -139,7 +143,7 @@ mod tests {
 
     const TEST: &str = r#"{
         "sample_spec": {"input_cost_per_token": 9, "output_cost_per_token": 9},
-        "claude-x-4-5": {"input_cost_per_token": 1e-6, "output_cost_per_token": 5e-6, "cache_read_input_token_cost": 1e-7, "cache_creation_input_token_cost": 1.25e-6},
+        "claude-x-4-5": {"input_cost_per_token": 1e-6, "output_cost_per_token": 5e-6, "cache_read_input_token_cost": 1e-7, "cache_creation_input_token_cost": 1.25e-6, "cache_creation_input_token_cost_above_1hr": 2e-6},
         "azure/claude-y": {"input_cost_per_token": 9e-6, "output_cost_per_token": 9e-6},
         "claude-y": {"input_cost_per_token": 2e-6, "output_cost_per_token": 2e-6},
         "us.anthropic.claude-z": {"input_cost_per_token": 3e-6, "output_cost_per_token": 3e-6},
@@ -206,6 +210,16 @@ mod tests {
         assert!((p.cost(&ev("claude-y")).unwrap() - 8.0).abs() < 1e-9);
         assert_eq!(p.cost(&ev("nope")), None);
         assert_eq!(p.cost(&UsageEvent { local: true, ..ev("nope") }), Some(0.0));
+    }
+
+    #[test]
+    fn one_hour_cache_writes_use_the_one_hour_rate_and_fall_back_to_the_five_minute_one() {
+        let p = p();
+        let ev = |model: &str| UsageEvent { cache_write: 1_000_000, cache_write_1h: 400_000, ..UsageEvent::new("t", model, DateTime::UNIX_EPOCH) };
+        // 600k x 1.25e-6 + 400k x 2e-6
+        assert!((p.cost(&ev("claude-x-4-5")).unwrap() - (0.75 + 0.8)).abs() < 1e-9);
+        // no 1h price (and no cache price): every write at the input rate
+        assert!((p.cost(&ev("claude-y")).unwrap() - 2.0).abs() < 1e-9);
     }
 
     #[test]

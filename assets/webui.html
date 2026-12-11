@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ccwater</title>
+<style>
+:root{color-scheme:light dark;--bg:#ffffff;--fg:#1f2328;--muted:#59636e;--border:#d1d9e0;--subtle:#f6f8fa;--accent:#0969da;--up:#cf222e;--down:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9198a1;--border:#3d444d;--subtle:#151b23;--accent:#4493f8;--up:#f85149;--down:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif}
+
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.top h1{margin-right:auto}
+label{color:var(--muted);display:flex;align-items:center;gap:6px}
+select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+main{max-width:1080px;margin:0 auto;padding:40px 24px 48px}
+h1{font-size:24px;font-weight:600;margin:0}
+.lead{color:var(--muted);margin:4px 0 24px}
+h2{font-size:16px;font-weight:600;margin:32px 0 12px}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:1px solid var(--border);border-radius:6px}
+.stat{padding:14px 16px}.stat+.stat{border-left:1px solid var(--border)}
+.stat .label{color:var(--muted);font-size:12px}
+.stat .value{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .note{font-size:12px;color:var(--muted)}
+.up{color:var(--up)}.down{color:var(--down)}
+.chart-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.chart-head h2{margin-bottom:12px}
+.chart{border:1px solid var(--border);border-radius:6px;padding:16px}
+.max{font-size:12px;color:var(--muted)}
+.cols{display:flex;align-items:flex-end;gap:2px;height:180px;border-bottom:1px solid var(--border);margin-top:4px}
+.chart{position:relative}
+.cols>div{flex:1;height:100%;display:flex;align-items:flex-end}
+.cols>div>div{width:100%;background:var(--accent);border-radius:2px 2px 0 0}
+.cols>div:hover>div{opacity:.75}
+.tip{position:absolute;pointer-events:none;transform:translate(-50%,-100%);margin-top:-6px;background:var(--fg);color:var(--bg);font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap}
+.dates{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:6px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--border)}
+th{background:var(--subtle);font-weight:600;font-size:12px;color:var(--muted)}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+tbody tr:last-child td{border-bottom:0}
+tfoot td{font-weight:600;border-top:1px solid var(--border);border-bottom:0;background:var(--subtle)}
+.muted{color:var(--muted)}
+ul{margin:0;padding-left:20px}li{margin:2px 0}
+footer{color:var(--muted);font-size:12px;border-top:1px solid var(--border);margin-top:40px;padding-top:16px}
+footer p{margin:0 0 6px;max-width:80ch}
+@media (max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat+.stat{border-left:0}.stat{border-bottom:1px solid var(--border)}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>Water usage</h1>
+    <label>Period
+      <select id="period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select>
+    </label>
+    <label>Tool <select id="tool"><option value="">All tools</option></select></label>
+  </div>
+  <p class="lead" id="lead"></p>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-head">
+    <h2>Per day</h2>
+    <label>Show
+      <select id="metric"><option value="water">Water</option><option value="co2">CO₂e</option><option value="kwh">Energy</option><option value="tokens">Tokens</option><option value="cost">Cost</option></select>
+    </label>
+  </div>
+  <div class="chart">
+    <div class="max" id="max"></div>
+    <div class="cols" id="cols"></div>
+    <div class="dates" id="dates"></div>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+
+  <h2>By model</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Model</th><th>Tool</th><th>Requests</th><th>Tokens</th><th>Water (L)</th><th>CO₂e (kg)</th><th>Energy (kWh)</th><th>Cost</th></tr></thead>
+    <tbody id="models"></tbody>
+    <tfoot id="total"></tfoot>
+  </table></div>
+
+  <h2>That's about the same as</h2>
+  <ul id="equiv"></ul>
+
+  <footer id="notes"></footer>
+</main>
+<script type="application/json" id="data">__CCWATER_DATA__</script>
+<script>
+(function () {
+  'use strict'
+  // Names from the logs only ever reach the page as text (textContent), never as HTML.
+  const D = JSON.parse(document.getElementById('data').textContent)
+  const rows = D.rows
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const $ = id => document.getElementById(id)
+  function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
+  const two = n => (n < 10 ? '0' : '') + n
+  const dayKey = d => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate())
+  const fmtDate = k => MONTHS[+k.slice(5, 7) - 1] + ' ' + +k.slice(8, 10) + ', ' + k.slice(0, 4)
+  const now = new Date(), today = dayKey(now)
+  // n local days ending `back` days before today, oldest first (calendar maths, so DST cannot skip a day).
+  function days(n, back) { back = back || 0; const out = []; for (let i = n - 1 + back; i >= back; i--) out.push(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))); return out }
+
+  function amount(x) {
+    if (!x) return '0'
+    if (x < 0.001) return '<0.001'
+    if (x < 0.1) return x.toFixed(3)
+    if (x < 10) return x.toFixed(2)
+    if (x < 1000) return x.toFixed(1)
+    return Math.round(x).toLocaleString('en-US')
+  }
+  const tok = n => n < 1000 ? String(Math.round(n)) : n < 1e6 ? +(n / 1e3).toFixed(1) + 'k' : n < 1e9 ? +(n / 1e6).toFixed(1) + 'M' : +(n / 1e9).toFixed(2) + 'B'
+  const money = n => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const count = n => n >= 10 ? Math.round(n).toLocaleString('en-US') : n.toFixed(1)
+  const sum = (list, pick) => list.reduce((a, r) => a + pick(r), 0)
+
+  const METRICS = {
+    water: { label: 'Water', pick: r => r.w[1], fmt: x => amount(x) + ' L' },
+    co2: { label: 'CO₂e', pick: r => r.c[1], fmt: x => amount(x) + ' kg' },
+    kwh: { label: 'Energy', pick: r => r.kwh, fmt: x => amount(x) + ' kWh' },
+    tokens: { label: 'Tokens', pick: r => r.t, fmt: tok },
+    cost: { label: 'Cost', pick: r => r.usd, fmt: money }
+  }
+  const state = { tool: '', period: 30, metric: 'water' }
+
+  const byTool = {}
+  rows.forEach(r => { byTool[r.p] = (byTool[r.p] || 0) + r.w[1] })
+  Object.keys(byTool).sort((a, b) => byTool[b] - byTool[a]).forEach(p => $('tool').append(new Option(p, p)))
+
+  function render() {
+    const all = state.tool ? rows.filter(r => r.p === state.tool) : rows
+    let n = state.period
+    if (!n) { // All time: back to the first day with usage
+      const first = all.reduce((m, r) => !m || r.d < m ? r.d : m, '')
+      n = first ? Math.max(7, Math.round((new Date(today) - new Date(first)) / 864e5) + 1) : 30
+    }
+    const keys = days(n), inKeys = new Set(keys), cur = all.filter(r => inKeys.has(r.d))
+    const prevKeys = new Set(state.period ? days(n, n) : []), prev = all.filter(r => prevKeys.has(r.d))
+
+    $('lead').textContent = 'Estimated from your local AI coding tool logs, ' + fmtDate(keys[0]) + ' to ' + fmtDate(today) + '.'
+
+    const stats = $('stats'); stats.replaceChildren()
+    ;['water', 'co2', 'kwh', 'tokens', 'cost'].forEach(id => {
+      const m = METRICS[id], v = sum(cur, m.pick), pv = sum(prev, m.pick), s = h('div', 'stat')
+      s.append(h('div', 'label', m.label), h('div', 'value', m.fmt(v)))
+      if (id === 'water') s.append(h('div', 'note', amount(sum(cur, r => r.w[0])) + ' to ' + amount(sum(cur, r => r.w[2])) + ' L'))
+      else if (id === 'co2') s.append(h('div', 'note', amount(sum(cur, r => r.c[0])) + ' to ' + amount(sum(cur, r => r.c[2])) + ' kg'))
+      else if (state.period && pv) {
+        const pct = Math.round((v - pv) / pv * 100)
+        s.append(h('div', 'note ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : ''), (pct > 0 ? '+' : '') + pct.toLocaleString('en-US') + '% vs previous ' + state.period + ' days'))
+      }
+      stats.append(s)
+    })
+
+    chart(cur, keys)
+
+    const models = new Map()
+    cur.forEach(r => {
+      const k = r.p + '\u0000' + r.m + '\u0000' + r.l
+      const a = models.get(k) || { p: r.p, m: r.m, l: r.l, n: 0, t: 0, w: 0, c: 0, kwh: 0, usd: 0 }
+      a.n += r.n; a.t += r.t; a.w += r.w[1]; a.c += r.c[1]; a.kwh += r.kwh; a.usd += r.usd
+      models.set(k, a)
+    })
+    const line = (cells, cls) => { const tr = h('tr'); cells.forEach((c, i) => tr.append(h('td', i === 1 ? 'muted' : cls, c))); return tr }
+    const body = $('models'); body.replaceChildren()
+    const list = Array.from(models.values()).sort((a, b) => b.w - a.w || b.t - a.t)
+    list.forEach(a => body.append(line([a.m + (a.l ? ' (local)' : ''), a.p, a.n.toLocaleString('en-US'), tok(a.t), amount(a.w), amount(a.c), amount(a.kwh), money(a.usd)])))
+    if (!list.length) { const tr = h('tr'), td = h('td', 'muted', 'No usage in this period.'); td.colSpan = 8; tr.append(td); body.append(tr) }
+    $('total').replaceChildren(line(['Total', '', sum(cur, r => r.n).toLocaleString('en-US'), tok(sum(cur, r => r.t)), amount(sum(cur, r => r.w[1])), amount(sum(cur, r => r.c[1])), amount(sum(cur, r => r.kwh)), money(sum(cur, r => r.usd))]))
+
+    const w = sum(cur, r => r.w[1]), co2 = sum(cur, r => r.c[1]), eq = $('equiv')
+    eq.replaceChildren(h('li', '', count(w / D.bottle_litres) + ' bottles of water (' + Math.round(D.bottle_litres * 1000) + ' mL)'))
+    D.comparisons.forEach(c => eq.append(h('li', '', count(c.litres ? w / c.litres : co2 / c.co2_kg) + ' ' + c.label)))
+  }
+
+  function chart(cur, keys) {
+    const m = METRICS[state.metric], idx = new Map(keys.map((k, i) => [k, i])), vals = keys.map(() => 0)
+    cur.forEach(r => { vals[idx.get(r.d)] += m.pick(r) })
+    const max = Math.max.apply(null, vals)
+    $('max').textContent = max ? 'Highest: ' + m.fmt(max) : 'No usage in this period.'
+    const cols = $('cols'), tip = $('tip'); cols.replaceChildren(); tip.hidden = true
+    // Fixed gaps between hundreds of bars add up to more than the chart's width and squash every bar to nothing.
+    cols.style.gap = keys.length * 8 <= cols.clientWidth ? '2px' : '0'
+    keys.forEach((k, i) => {
+      // The whole column height is the hover area, so days with little or no usage can be hovered too.
+      const col = h('div'), bar = h('div')
+      bar.style.height = (max ? vals[i] / max * 100 : 0) + '%'
+      col.append(bar)
+      col.onmouseenter = () => {
+        tip.textContent = fmtDate(k) + ': ' + m.fmt(vals[i])
+        const box = $('cols').closest('.chart').getBoundingClientRect(), c = col.getBoundingClientRect(), b = bar.getBoundingClientRect()
+        tip.style.left = Math.max(70, Math.min(box.width - 70, c.left - box.left + c.width / 2)) + 'px'
+        tip.style.top = (b.top - box.top) + 'px'
+        tip.hidden = false
+      }
+      col.onmouseleave = () => { tip.hidden = true }
+      cols.append(col)
+    })
+    $('dates').replaceChildren(h('span', '', fmtDate(keys[0])), h('span', '', fmtDate(keys[keys.length - 1])))
+  }
+
+  $('period').onchange = e => { state.period = +e.target.value; render() }
+  $('tool').onchange = e => { state.tool = e.target.value; render() }
+  $('metric').onchange = e => { state.metric = e.target.value; render() }
+  D.notes.forEach(t => $('notes').append(h('p', '', t)))
+  render()
+})()
+</script>
+</body>
+</html>

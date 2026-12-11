@@ -12,6 +12,9 @@ pub struct UsageEvent {
     pub output: u64,
     pub cache_read: u64,
     pub cache_write: u64,
+    /// The part of `cache_write` cached for an hour, which Anthropic bills at a higher rate than
+    /// 5-minute writes. Zero when the log has no breakdown.
+    pub cache_write_1h: u64,
     pub reasoning: u64,
     /// Provider-scoped identity for the shared dedupe. None = never deduped.
     pub dedupe_key: Option<String>,
@@ -36,6 +39,7 @@ impl UsageEvent {
             output: 0,
             cache_read: 0,
             cache_write: 0,
+            cache_write_1h: 0,
             reasoning: 0,
             dedupe_key: None,
             local: false,

@@ -167,7 +167,14 @@ struct Tokens {
     output_tokens: Option<u64>,
     cache_read_input_tokens: Option<u64>,
     cache_creation_input_tokens: Option<u64>,
+    cache_creation: Option<CacheCreation>,
     output_tokens_details: Option<OutputDetails>,
+}
+
+/// How `cache_creation_input_tokens` splits by cache lifetime.
+#[derive(Deserialize)]
+struct CacheCreation {
+    ephemeral_1h_input_tokens: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -186,11 +193,13 @@ struct Iteration {
 
 impl Tokens {
     fn into_event(self, model: String, timestamp: DateTime<Utc>, key: Option<String>) -> UsageEvent {
+        let cache_write = self.cache_creation_input_tokens.unwrap_or(0);
         UsageEvent {
             input: self.input_tokens.unwrap_or(0), // already uncached in Claude Code logs
             output: self.output_tokens.unwrap_or(0),
             cache_read: self.cache_read_input_tokens.unwrap_or(0),
-            cache_write: self.cache_creation_input_tokens.unwrap_or(0),
+            cache_write,
+            cache_write_1h: self.cache_creation.and_then(|c| c.ephemeral_1h_input_tokens).unwrap_or(0).min(cache_write),
             reasoning: self.output_tokens_details.and_then(|d| d.thinking_tokens).unwrap_or(0),
             dedupe_key: key,
             ..UsageEvent::new(PROVIDER, model, timestamp)
@@ -355,7 +364,16 @@ mod tests {
     fn synthetic_and_non_assistant_lines_are_ignored_not_counted() {
         let p = fixture();
         assert!(p.events.iter().all(|e| e.model != "<synthetic>"));
-        assert_eq!(p.events.len(), 11);
+        assert_eq!(p.events.len(), 13);
+    }
+
+    #[test]
+    fn one_hour_cache_writes_are_kept_apart_inside_cache_write() {
+        let p = fixture();
+        let e = find(&p, "msg_1h:req_1h")[0];
+        assert_eq!((e.cache_write, e.cache_write_1h), (500, 400));
+        // no breakdown (or a null one): every write is a 5-minute write
+        assert_eq!((find(&p, "msg_nobreak:req_nobreak")[0].cache_write_1h, find(&p, "msg_1:req_1")[0].cache_write_1h), (0, 0));
     }
 
     #[test]

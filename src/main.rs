@@ -26,6 +26,7 @@ mod report;
 mod roo;
 mod usage;
 mod water;
+mod webui;
 mod zed;
 mod zcode;
 
@@ -83,6 +84,9 @@ enum Command {
     Regions,
     /// One line for Claude Code's status line: today's estimate (cached for a minute)
     Statusline,
+    /// Open a dashboard in the browser (one local HTML file, no server)
+    #[command(alias = "ui")]
+    Webui,
     /// A short summary to share
     Share {
         /// Print an SVG badge instead of text
@@ -170,6 +174,32 @@ fn main() -> ExitCode {
     let live = live.join().ok().flatten();
     let prices_source = if live.is_some() { "live" } else { "bundled" };
     let prices = live.unwrap_or_else(Prices::bundled);
+
+    if cli.command == Some(Command::Webui) {
+        let total = report::total(&report::aggregate(&events, Group::Model, &cfg, &prices, region.as_deref(), &Local));
+        let mut notes = vec![format!(
+            "This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {}. Coefficients and their sources: water.toml. Ranges combine each coefficient's bounds as independent uncertainties.",
+            attribution(&cfg, region.as_deref())
+        )];
+        if total.unpriced > 0 {
+            notes.push(format!("Cost leaves out {} requests to models without a known price ({prices_source} LiteLLM prices).", thousands(total.unpriced)));
+        }
+        if parsed.skipped > 0 {
+            notes.push(format!("{} malformed log lines were skipped.", thousands(parsed.skipped as u64)));
+        }
+        notes.push(format!("Generated {} from local logs by ccwater. Run `npx ccwater webui` again to refresh.", webui::generated()));
+        let html = webui::page(&events, &cfg, &prices, region.as_deref(), &notes, &Local);
+        return match webui::write_and_open(&html) {
+            Ok((path, opened)) => {
+                println!("{} {}", if opened { "Opened" } else { "Open this file in your browser:" }, path.display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("ccwater: could not write the dashboard: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
 
     let group = match cli.command {
         Some(Command::Daily) => Group::Day,
@@ -274,12 +304,8 @@ fn main() -> ExitCode {
         println!("     {}", paint.sgr("2", &format!("about the same as {}", familiar.join(", "))));
     }
     println!();
-    let attribution = match &region {
-        Some(key) => format!("all usage is attributed to the {} preset (--region)", cfg.regions[key].label),
-        None => "each model is attributed to its operator's fleet-average water use (pick one with --region)".into(),
-    };
     let note = |s: &str| println!("  {}", paint.sgr("2", s));
-    note(&format!("This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {attribution}."));
+    note(&format!("This is an estimate, not a measurement. Logs do not say which datacenter served a request, so {}.", attribution(&cfg, region.as_deref())));
     note("Coefficients and their sources: water.toml. Low / high combine each coefficient's bounds as independent uncertainties (in log space), not all extremes at once.");
     if total.unpriced > 0 {
         note(&format!("Cost leaves out {} requests to models without a known price ({prices_source} LiteLLM prices).", thousands(total.unpriced)));
@@ -288,6 +314,13 @@ fn main() -> ExitCode {
         note(&format!("{} malformed log lines were skipped.", thousands(parsed.skipped as u64)));
     }
     ExitCode::SUCCESS
+}
+
+fn attribution(cfg: &water::Config, region: Option<&str>) -> String {
+    match region {
+        Some(key) => format!("all usage is attributed to the {} preset (--region)", cfg.regions[key].label),
+        None => "each model is attributed to its operator's fleet-average water use (pick one with --region)".into(),
+    }
 }
 
 fn parse_date(s: &str) -> Result<NaiveDate, String> {

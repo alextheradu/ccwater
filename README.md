@@ -8,6 +8,7 @@ npx ccwater              # per provider and model
 npx ccwater daily        # per day (weekly, monthly too), with the change from the period before
 npx ccwater blocks       # per five-hour block of activity
 npx ccwater projects     # per project (working directory), for tools whose logs name one
+npx ccwater webui        # dashboard in your browser (one local HTML file, no server)
 npx ccwater share        # one paragraph to paste somewhere; --svg for a badge
 npx ccwater statusline   # one line for Claude Code's status line
 npx ccwater regions      # region presets for --region
