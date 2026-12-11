@@ -1,0 +1,11 @@
+{"v":1,"seq":1,"ts":1796900000000,"kind":"session_created","workspace":"/w","role":"root","host":"app","crc":"00000000"}
+{"v":1,"seq":2,"ts":1796900000001,"kind":"turn_started","turn":1,"crc":"00000000"}
+{"v":1,"seq":3,"ts":1796900000002,"kind":"item","turn":1,"type":"user","data":{"text":"hi"},"crc":"00000000"}
+{"v":1,"seq":4,"ts":1796900003140,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900003140,"elapsed_ms":2140,"purpose":"turn","outcome":"completed","provider":"gateway","model":"anthropic/claude-opus-4.8","served_by":"bedrock","served_model":null,"generation_id":"gen_A","finish":"stop","input_tokens":1240,"output_tokens":56},"crc":"00000000"}
+{"v":1,"seq":5,"ts":1796900004000,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900004000,"provider":"gateway","model":"openai/gpt-5.2","outcome":"failed","failure":"rate_limited","input_tokens":null,"output_tokens":null},"crc":"00000000"}
+{"v":1,"seq":6,"ts":1796900005000,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900005000,"provider":"custom","model":"my-model","served_model":"qwen3-coder","input_tokens":300,"output_tokens":20},"crc":"00000000"}
+{"v":1,"seq":7,"ts":1796900006000,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900006000,"provider":"ollama","model":"qwen2.5:7b","input_tokens":50,"output_tokens":5},"crc":"00000000"}
+{"v":1,"seq":8,"ts":1796900006500,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":"oops","provider":"gateway","model":"x","input_tokens":1,"output_tokens":1},"crc":"00000000"}
+{"v":1,"seq":9,"ts":1796900007000,"kind":"set","key":"usage","value":{"input":999999,"output":999999},"crc":"00000000"}
+{"v":1,"seq":10,"ts":1796900007001,"kind":"turn_committed","turn":1,"crc":"00000000"}
+{"v":1,"seq":11,"ts":17969000

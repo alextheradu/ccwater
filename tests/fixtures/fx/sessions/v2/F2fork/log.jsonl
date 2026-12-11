@@ -1,0 +1,3 @@
+{"v":1,"seq":1,"ts":1796900100000,"kind":"session_created","workspace":"/w","role":"root","host":"app","forked_from":{"id":"S1abc","seq":10},"crc":"00000000"}
+{"v":1,"seq":2,"ts":1796900003140,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900003140,"provider":"gateway","model":"anthropic/claude-opus-4.8","generation_id":"gen_A","input_tokens":1240,"output_tokens":56},"crc":"00000000"}
+{"v":1,"seq":3,"ts":1796900005000,"kind":"item","turn":1,"type":"model_call","data":{"at_ms":1796900005000,"provider":"custom","model":"my-model","served_model":"qwen3-coder","input_tokens":300,"output_tokens":20},"crc":"00000000"}
