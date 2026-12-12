@@ -65,6 +65,7 @@ same 20 sources as ccusage plus fx, omniroute, roo code, continue and zed (ccusa
 | tool | default location | override | checked |
 |---|---|---|---|
 | Claude Code | `~/.claude/projects`, `~/.config/claude/projects` | `CLAUDE_CONFIG_DIR` | yes |
+| Claude Desktop Cowork (counted as Claude Code) | `~/Library/Application Support/Claude/local-agent-mode-sessions` (`%APPDATA%\Claude\…` on Windows) | none | no |
 | Codex | `~/.codex/sessions`, `archived_sessions` (`.jsonl`, `.jsonl.zst`) | `CODEX_HOME` | yes |
 | OpenCode | `~/.local/share/opencode` | `OPENCODE_DATA_DIR` | empty logs only |
 | Amp | `~/.local/share/amp/threads` | `AMP_DATA_DIR` | |

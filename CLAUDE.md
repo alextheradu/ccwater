@@ -60,7 +60,7 @@ sidechain file can replay a parent message under a new requestId: same session +
 with any `isSidechain: true` copy keeps the parent copy only. `usage.iterations[]` entries with
 `type: "advisor_message"` are extra usage under their own model. Older versions wrap subagent
 responses in `type: "progress"` lines under `data.message`. `model == "<synthetic>"` lines are
-client-side error placeholders: ignore them. `usage.inference_geo` is usually `"global"`.
+client-side error placeholders: ignore them. `usage.inference_geo` is usually `"global"`. Claude Desktop Cowork sessions (`~/Library/Application Support/Claude/local-agent-mode-sessions/**/.claude/projects`, Windows `AppData/Roaming/Claude/...`) are the same format, read as extra Claude roots; their `audit.jsonl` repeats the transcript without `requestId` and is skipped.
 
 **Codex** — `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` and `archived_sessions/`
 (`CODEX_HOME` overrides). Lines with `type == "event_msg"` and

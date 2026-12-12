@@ -1,4 +1,4 @@
-//! Claude Code: `<config>/projects/**/*.jsonl`, lines with `type == "assistant"`.
+//! Claude Code (and Claude Desktop Cowork): `<config>/projects/**/*.jsonl`, lines with `type == "assistant"`.
 //! Accounting rules follow ccusage's Claude adapter (see its `src/README.md`).
 
 use crate::common::{self, Env};
@@ -10,17 +10,26 @@ use std::path::PathBuf;
 
 pub const PROVIDER: &str = "claude-code";
 
-/// `projects` directories to scan. CLAUDE_CONFIG_DIR (comma-separated) overrides the defaults.
+/// Claude Desktop's Cowork sessions: each keeps Claude Code transcripts in its own
+/// `.claude/projects`, next to an `audit.jsonl` that repeats them without `requestId`.
+const COWORK_MAC: &str = "Library/Application Support/Claude/local-agent-mode-sessions";
+const COWORK_WIN: &str = "AppData/Roaming/Claude/local-agent-mode-sessions";
+
+/// `projects` directories to scan, then Cowork's. CLAUDE_CONFIG_DIR (comma-separated) overrides
+/// the Claude Code defaults only: Cowork is another app.
 pub fn roots(env: &Env) -> Vec<PathBuf> {
-    match env.list("CLAUDE_CONFIG_DIR") {
+    let mut roots = match env.list("CLAUDE_CONFIG_DIR") {
         Some(dirs) => dirs.iter().map(|d| d.join("projects")).collect(),
         None => env.home_dirs(&[".claude/projects", ".config/claude/projects"]),
-    }
+    };
+    roots.extend(env.home_dirs(&[COWORK_MAC, COWORK_WIN]));
+    roots
 }
 
 /// Parse every `*.jsonl` under each root. Missing roots are skipped quietly.
 pub fn parse(roots: &[PathBuf]) -> Parsed {
-    let files = common::files(roots, |p| p.extension().is_some_and(|x| x == "jsonl"));
+    // audit.jsonl: Cowork's copy of its transcript, without requestId; it would count twice.
+    let files = common::files(roots, |p| p.extension().is_some_and(|x| x == "jsonl") && !p.ends_with("audit.jsonl"));
     let per_file = common::par_map(&files, |path| {
         let (mut responses, mut skipped) = (Vec::new(), 0);
         let file_session = path.to_string_lossy().into_owned();
@@ -392,15 +401,29 @@ mod tests {
     fn default_roots_cover_both_config_locations() {
         assert_eq!(
             roots(&Env::fake("/home/me", &[])),
-            vec![PathBuf::from("/home/me/.claude/projects"), PathBuf::from("/home/me/.config/claude/projects")]
+            [".claude/projects", ".config/claude/projects", COWORK_MAC, COWORK_WIN]
+                .map(|r| PathBuf::from("/home/me").join(r))
+                .to_vec()
         );
+    }
+
+    #[test]
+    fn cowork_transcripts_count_once_and_audit_copies_are_skipped() {
+        let p = parse(&[fixture_path("claude/cowork")]);
+        assert_eq!((p.events.len(), p.skipped), (1, 0));
+        assert_eq!((p.events[0].model.as_str(), p.events[0].output), ("claude-sonnet-5", 50));
     }
 
     #[test]
     fn config_dir_env_overrides_defaults() {
         assert_eq!(
             roots(&Env::fake("/home/me", &[("CLAUDE_CONFIG_DIR", "/a, /b")])),
-            vec![PathBuf::from("/a/projects"), PathBuf::from("/b/projects")]
+            vec![
+                PathBuf::from("/a/projects"),
+                PathBuf::from("/b/projects"),
+                PathBuf::from("/home/me").join(COWORK_MAC),
+                PathBuf::from("/home/me").join(COWORK_WIN),
+            ]
         );
     }
 }
